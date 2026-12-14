@@ -3,133 +3,111 @@ title: Deployment
 sidebar_position: 1
 ---
 
-# Snag — Deployment Guide
+# Deployment
 
-How to run Snag somewhere you can reach it. There are four supported ways,
-and the right one depends on where you're putting it and how much you want to
-think about it. This page walks through each one in detail, then covers the
-configuration that's shared across all of them.
+This guide covers the four supported deployment methods and the configuration
+shared across all of them. Choose based on where Snag will run and how much
+operational overhead you want.
 
-## Which option should I use?
+## Choosing a method
 
-| Option | Best for | What you need | File |
-|--------|----------|---------------|------|
-| **Docker** | A public link, a VPS, or "I want it isolated and portable" | Docker | `Dockerfile` + `docker/docker-compose.yml` |
-| **systemd** | A Linux VPS you own (the recommended "real server" path) | Python 3, ffmpeg, yt-dlp | `deploy-with-systemd.sh` |
-| **PM2** | A single server where you don't have Docker or systemd | Node.js, Python 3, ffmpeg, yt-dlp | `deploy-with-pm2.sh` |
+| Method | Best for | Requirements | Script |
+|--------|----------|--------------|--------|
+| **Docker** | Public access, VPS, isolated and portable setup | Docker | `Dockerfile`, `docker/docker-compose.yml` |
+| **systemd** | A Linux server you control (recommended) | Python 3, ffmpeg, yt-dlp | `deploy-with-systemd.sh` |
+| **PM2** | Servers without Docker or systemd | Node.js, Python 3, ffmpeg, yt-dlp | `deploy-with-pm2.sh` |
 | **Mac / Windows** | Local use on your own machine | Python 3, ffmpeg, yt-dlp | `deploy-for-win-mac.sh` |
 
-A quick rule of thumb:
+Rules of thumb:
 
-- **Exposing it to the internet** → Docker (option 1), put a reverse proxy in
-  front for HTTPS.
-- **A Linux box you control and want to forget about** → systemd (option 2).
-- **A server without systemd or Docker** → PM2 (option 3).
-- **Just your laptop** → the Mac/Windows script (option 4).
+- **Internet-facing** → Docker, behind a reverse proxy for TLS.
+- **A Linux box you want to forget about** → systemd.
+- **No systemd or Docker available** → PM2.
+- **Your laptop** → the Mac/Windows script.
 
-All four run the app under **Gunicorn** (a production WSGI server) except the
-local Mac/Windows script, which uses the built-in Flask dev server — fine for
-personal use, not for a server.
+All server methods run the app under **Gunicorn**. The Mac/Windows script uses
+the Flask development server, which is fine for personal use but not for a
+server.
 
----
+## Prerequisites
 
-## Prerequisites (every option)
-
-The deploy scripts check these for you, but here's what Snag actually needs:
+The deployment scripts verify these and report exactly what is missing
+(installing them automatically on macOS/Windows):
 
 - **Python 3.10+** — the runtime.
-- **ffmpeg** — required by `yt-dlp` to merge video+audio streams, convert
-  audio, and embed metadata. Without it, most downloads fail.
-- **yt-dlp** — the downloader itself. It's a CLI the app shells out to, so it
-  must be on your `PATH`.
-- **Docker** — only for option 1 (Docker installs yt-dlp and ffmpeg for you
-  inside the image, so you don't need them on the host).
-
-If you're unsure what's installed, the scripts tell you exactly what's missing
-and, on macOS/Windows, offer to install it for you.
+- **ffmpeg** — required by yt-dlp to merge streams, convert audio, and embed
+  metadata. Most downloads fail without it.
+- **yt-dlp** — the downloader; must be on `PATH`.
+- **Docker** — only for the Docker method; the image bundles yt-dlp and
+  ffmpeg, so the host needs nothing else.
 
 ---
 
-## 1. Docker (recommended for a public link)
+## 1. Docker
 
-Docker is the most portable option: one image, works on any host that runs
-Docker, and the app is fully isolated from the rest of the system. It's also
-the easiest to put behind a reverse proxy for a public HTTPS URL.
+Docker is the most portable option: one image, isolated from the host, and
+straightforward to put behind a reverse proxy. The image is Alpine-based with
+Python in a virtualenv, and yt-dlp and ffmpeg installed at the system level.
+See the [Docker deep-dive](/docker) for image internals.
 
-The image is **Alpine** based. Inside it, the system **Python 3** is
-installed into a **virtualenv** (so the app's packages don't clash with the
-system Python), and **yt-dlp** and **ffmpeg** are installed at the system
-level. The app runs under Gunicorn and stores downloads in a persistent
-volume. A full breakdown of the image is in the
-[Docker deep-dive](/docker).
+### Pull the published image
 
-### The published image
-
-You can pull the pre-built, multi-arch image (amd64 + arm64) straight from
-GitHub Container Registry — no build step:
+The multi-arch image (amd64 + arm64) is published to GitHub Container
+Registry:
 
 ```bash
 docker pull ghcr.io/drbiobit/snag:latest
 docker run -d --name snag -p 8000:8000 -v snag-data:/data ghcr.io/drbiobit/snag:latest
 ```
 
-Then open **http://localhost:8000**. The `snag-data` named volume keeps your
-downloads (and your login credentials) across restarts and image updates.
+Open **http://localhost:8000**. The `snag-data` named volume preserves
+downloads and credentials across restarts and updates.
 
-### Build it yourself
+### Build from source
 
-If you'd rather build from source (e.g. you've changed the code), do it from
-the project root — the folder containing `snag.py`:
+From the project root (the folder containing `snag.py`):
 
 ```bash
 docker build -t snag .
 ```
 
-This produces an image named `snag` (tagged `snag:latest`).
+### Docker Compose
 
-### Deploy with Docker Compose
-
-The compose file in `docker/` wires up the port, the download volume, and a
-healthcheck:
+The compose file in `docker/` configures the port, volume, and health check:
 
 ```bash
 docker compose -f docker/docker-compose.yml up -d
-docker compose -f docker/docker-compose.yml logs -f     # follow logs
-docker compose -f docker/docker-compose.yml down        # stop (data kept)
+docker compose -f docker/docker-compose.yml logs -f
+docker compose -f docker/docker-compose.yml down    # stop; data kept
 ```
 
-Open **http://localhost:8000**.
+:::note
+Compose uses the `snag:latest` image you built or pulled. After rebuilding,
+run `down` then `up -d` to pick up the new image.
+:::
 
-> Compose uses the `snag:latest` image you built (or pulled). If you rebuild
-> the image, run `down` then `up -d` again to pick up the changes.
+### Download location
 
-### Custom download location
-
-Downloads go to the path in the `DOWNLOAD_DIR` environment variable (default
-`/data` inside the image). The compose file mounts a **named volume**
-`snag-data` at `/data`, so files survive container rebuilds and restarts.
-
-To use a **host folder** instead of a named volume (handy if you want to grab
-files off the host without `docker cp`), edit `docker/docker-compose.yml`:
+Downloads go to `DOWNLOAD_DIR` (default `/data` in the image). The compose
+file mounts the named volume `snag-data` there. To use a host folder instead,
+edit `docker/docker-compose.yml`:
 
 ```yaml
 volumes:
-  - ./downloads:/data        # host folder instead of a named volume
+  - ./downloads:/data
 ```
 
-Or with plain Docker (no compose), mount any host directory to `/data`:
+Or mount any host directory with plain Docker:
 
 ```bash
-docker run -d --name snag -p 8000:8000 \
-  -v /mnt/big-disk/snag:/data snag
+docker run -d --name snag -p 8000:8000 -v /mnt/big-disk/snag:/data snag
 ```
 
-The app creates the directory if it doesn't exist.
+The app creates the directory if it does not exist.
 
-### Putting it behind HTTPS (Caddy)
+### HTTPS with Caddy
 
-For a public URL you'll want TLS. Caddy is the lowest-effort option — it
-automatically obtains and renews a certificate. A minimal `Caddyfile`:
+For a public URL, Caddy obtains and renews certificates automatically:
 
 ```
 snag.example.com {
@@ -137,26 +115,23 @@ snag.example.com {
 }
 ```
 
-Point `snag.example.com` at the server's IP, run Caddy, and you're on HTTPS
-with no manual certificate management. Nginx works too if you prefer it; the
-key is just a `proxy_pass` to `localhost:8000` plus a TLS certificate.
+Nginx works equally well: a `proxy_pass` to `localhost:8000` plus a TLS
+certificate.
 
 ---
 
-## 2. systemd (recommended for a Linux VPS)
+## 2. systemd
 
-This is the path I'd pick for a VPS you own. A single script does the whole
-job: it detects your user, uid/gid and working directory, creates a
-virtualenv, writes a `/etc/systemd/system/snag.service` unit file, and starts
-the service. Once it's running, systemd keeps it alive — it restarts on crash
-and starts automatically at boot.
+Recommended for a Linux server. The script detects your user, uid/gid, and
+working directory, creates a virtualenv, writes `/etc/systemd/system/snag.service`,
+and starts the service. systemd then restarts it on crash and at boot.
 
 ```bash
 sudo ./deploy-with-systemd.sh
 ```
 
-Run it with `sudo` (it needs to write the unit file and talk to systemd), but
-**the service itself runs as your normal non-root user**, not root.
+Run with `sudo` (it writes the unit file), but the service itself runs as your
+non-root user.
 
 Optional overrides:
 
@@ -165,135 +140,127 @@ sudo PORT=8080 ./deploy-with-systemd.sh
 sudo DOWNLOAD_DIR=/var/lib/snag ./deploy-with-systemd.sh
 ```
 
-> **Keep `WORKERS` at `1`.** Job state lives in a single process's memory, so
-> multiple Gunicorn workers would break `/api/status` and `/api/cancel`
-> polling (a poll could land on a different worker than the one that started
-> the job). Concurrency comes from threads, not workers.
+:::warning
+Keep `GUNICORN_WORKERS` at `1`. Job state lives in one process's memory;
+multiple workers break status and cancel polling when a poll lands on a
+different worker. Concurrency comes from threads, not workers.
+:::
 
-Managing it afterwards:
+Managing the service:
 
 ```bash
-systemctl status snag            # is it running?
-journalctl -u snag -f            # follow the logs
-systemctl restart snag           # restart (e.g. after a code update)
-systemctl stop snag              # stop
-systemctl disable snag           # stop it starting at boot
+systemctl status snag
+journalctl -u snag -f
+systemctl restart snag     # e.g. after a code update
+systemctl stop snag
+systemctl disable snag
 ```
 
-To update the code, pull the new version and `systemctl restart snag`.
+To update: pull the new code, then `systemctl restart snag`.
 
 ---
 
-## 3. PM2 (single server, no Docker/systemd)
+## 3. PM2
 
-PM2 is a process manager (from the Node.js world) that can supervise any
-process. This option is for a single server where you want auto-restart and
-boot-start but don't have Docker or systemd (some minimal distros, or a box
-you manage differently).
+PM2 supervises any process and provides auto-restart and boot start without
+Docker or systemd.
 
 ```bash
 ./deploy-with-pm2.sh
 ```
 
-It checks prerequisites (node, npm, pm2, python3, ffmpeg, yt-dlp), sets up a
-venv, starts Gunicorn under PM2, saves the process list, and can configure
-boot-start.
-
-Optional:
+The script checks prerequisites (node, npm, pm2, python3, ffmpeg, yt-dlp),
+sets up a virtualenv, starts Gunicorn under PM2, saves the process list, and
+can configure boot start.
 
 ```bash
-PORT=8080 ./deploy-with-pm2.sh
+PORT=8080 ./deploy-with-pm2.sh    # optional override
 ```
 
-> Same as above — keep `WORKERS` at `1`.
-
-Managing it afterwards:
+Managing the process:
 
 ```bash
-pm2 logs snag        # follow logs
-pm2 restart snag     # restart
-pm2 stop snag        # stop
-pm2 delete snag      # remove the process
-pm2 save             # persist the process list
+pm2 logs snag
+pm2 restart snag
+pm2 stop snag
+pm2 delete snag
+pm2 save        # persist the process list
 ```
+
+:::warning
+Same as systemd: keep `GUNICORN_WORKERS` at `1`.
+:::
 
 ---
 
-## 4. macOS / Windows (local use)
+## 4. macOS / Windows
 
-For running Snag on your own machine. The script detects the OS, offers to
-install anything that's missing (Homebrew on macOS, winget/choco on Windows,
-apt on WSL), sets up a virtualenv, and starts the app on the Flask dev server.
+For local use. The script detects the OS, offers to install missing
+prerequisites (Homebrew on macOS, winget/choco on Windows, apt on WSL), sets
+up a virtualenv, and starts the app on the Flask development server.
 
 ```bash
 ./deploy-for-win-mac.sh
 ```
 
-On Windows, run this from **Git Bash** or **WSL**. Then open
-**http://localhost:6909**.
-
-This is a "local" deployment — it's great for personal use but not meant for a
-headless server (use Docker, systemd, or PM2 for that).
+On Windows, run from **Git Bash** or **WSL**, then open
+**http://localhost:6909**. This method is intended for personal use, not
+headless servers.
 
 ---
 
-## 5. Configuration (all options)
+## Configuration (all methods)
 
-Every option is configured the same way: environment variables. The full
-reference, including the authentication variables, is in the
-[Configuration reference](/configuration). The short version:
+Every method is configured through environment variables. The full reference
+is in the [Configuration guide](/configuration); the essentials:
 
 | Variable | Default | Meaning |
 |----------|---------|---------|
-| `PORT` | `6909` (dev) / `8000` (Docker) | Port to bind. |
-| `DOWNLOAD_DIR` | `./downloads` | Where finished files are saved. |
-| `GUNICORN_WORKERS` | `1` | Gunicorn worker count. **Must stay 1** — job state is in process memory, so multiple workers break status/cancel polling. |
-| `SNAG_USER` / `SNAG_PASSWORD` | *(unset)* | Set both to enable env-based login. |
-| `SNAG_SECRET` | *(auto)* | Session signing key; auto-generated and stored in `data/snag.db` if unset. |
+| `PORT` | `6909` (dev) / `8000` (Docker) | Port to bind |
+| `DOWNLOAD_DIR` | `./downloads` | Where finished files are saved |
+| `GUNICORN_WORKERS` | `1` | Must stay `1` — job state is in process memory |
+| `SNAG_USER` / `SNAG_PASSWORD` | unset | Set both to enable environment-based login |
+| `SNAG_SECRET` | auto | Session signing key; auto-generated and stored in `data/snag.db` |
 
 ---
 
-## 6. Health check
+## Health check
 
-Every deployment exposes `GET /health` (no auth required):
+Every deployment exposes `GET /health` (no authentication):
 
 ```bash
 curl http://localhost:8000/health
 # {"status":"ok","app":"snag","active_jobs":0,"uptime_seconds":...}
 ```
 
-The Docker image has a built-in healthcheck that calls this endpoint every 30
-seconds, so `docker ps` will show the container as `healthy` while it's up.
-It's also the endpoint to point a reverse proxy or load balancer at for
-liveness checks.
+The Docker image includes a health check that calls this endpoint every 30
+seconds, so `docker ps` shows the container as `healthy` while it is up. Use
+this endpoint for reverse-proxy or load-balancer liveness checks.
 
 ---
 
-## 7. Updating Snag
+## Updating
 
-- **Docker:** pull the new image (`docker pull ghcr.io/drbiobit/snag:latest`)
-  and `docker compose … down && up -d`. Your data volume is untouched, so
-  downloads and credentials persist.
+- **Docker:** `docker pull ghcr.io/drbiobit/snag:latest`, then
+  `docker compose … down && up -d`. Volumes are untouched, so downloads and
+  credentials persist.
 - **systemd / PM2:** pull the new code, then `systemctl restart snag` or
   `pm2 restart snag`.
-- **Mac/Windows:** re-run the script (it reuses the existing venv).
+- **Mac/Windows:** re-run the script; it reuses the existing virtualenv.
 
 ---
 
-## 8. Troubleshooting
+## Troubleshooting
 
-- **"yt-dlp not found"** — `yt-dlp` isn't on the server's `PATH`. Install it
-  (`pip install yt-dlp` or `brew install yt-dlp`) and restart the service. In
-  Docker this can't happen because yt-dlp is baked into the image.
-- **Downloads fail to merge / convert** — `ffmpeg` is missing. Install it and
-  restart.
-- **Status polling returns 404** — you're almost certainly running more than
-  one Gunicorn worker. Set `GUNICORN_WORKERS=1` and restart.
-- **I'm logged out after a restart** — the session signing key was regenerated
-  (the `data/snag.db` database was lost). Set `SNAG_SECRET` explicitly if you
-  want sessions to survive a data volume wipe.
-- **Port already in use** — change `PORT` and restart.
+| Symptom | Cause and fix |
+|---------|---------------|
+| "yt-dlp not found" | yt-dlp is not on `PATH`. Install it (`pip install yt-dlp` or `brew install yt-dlp`) and restart. Not possible in Docker — it is baked into the image. |
+| Downloads fail to merge or convert | ffmpeg is missing. Install it and restart. |
+| Status polling returns 404 | More than one Gunicorn worker. Set `GUNICORN_WORKERS=1` and restart. |
+| Logged out after restart | The signing key was regenerated because `data/snag.db` was lost. Set `SNAG_SECRET` explicitly to survive a data-volume wipe. |
+| Port already in use | Change `PORT` and restart. |
 
-> **Note on storage:** any platform with an ephemeral filesystem (some PaaS
-> offerings) will lose downloads on restart — point `DOWNLOAD_DIR` at a
-> persistent volume.
+:::note
+Platforms with ephemeral filesystems lose downloads on restart. Point
+`DOWNLOAD_DIR` at a persistent volume.
+:::

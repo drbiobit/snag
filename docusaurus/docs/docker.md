@@ -1,89 +1,73 @@
 ---
-title: Docker Deep-Dive
+title: Docker
 sidebar_position: 4
 ---
 
-# Snag — Docker Deep-Dive
+# Docker
 
-Everything about running Snag in Docker: what's inside the image, how to build
-and run it, how to configure it with environment variables, how to persist
-your data, and how to use Docker Compose. If you just want the quick start,
-jump to [Run it](#run-it); the rest is for when you want to understand or
-customise the setup.
+Everything about running Snag in Docker: what is inside the image, how to
+build and run it, how to configure it, and how to persist data. For the quick
+start, jump to [Run it](#run-it); the rest covers understanding and
+customizing the setup.
 
-## What's inside the image
+## Inside the image
 
-The `Dockerfile` builds an image from **Alpine** (latest). Here's what
-each layer does, in order:
+The `Dockerfile` builds from **Alpine** (latest). Each layer, in order:
 
 1. **System packages** — `python3`, `ffmpeg`, `curl`, `ca-certificates`,
-   `libcrypto3`, and `shadow`. `ffmpeg` is the one that matters: `yt-dlp`
-   needs it to merge video+audio, convert audio, and embed metadata.
-   `apk add --no-cache` keeps the image small.
-2. **A Python virtualenv** at `/opt/venv` — Flask and gunicorn are installed
-   here (from `requirements.txt`), and **yt-dlp** is installed into the venv
-   too (it's a CLI the app shells out to). The venv's `bin/` is put on
-   `PATH`, so `python`, `gunicorn`, and `yt-dlp` all resolve without full
-   paths.
-3. **The application code** — `snag.py`, `gunicorn.conf.py`,
-   `docker-entrypoint.sh`, the whole `frontend/` folder, and the
-   `yt_summarize/` pipeline scripts (the Summarize page shells out to
-   `yt-transcribe.py` and `summarize.py`) are copied into `/app`.
+   `libcrypto3`, `shadow`. ffmpeg is the critical one: yt-dlp needs it to
+   merge video and audio, convert audio, and embed metadata.
+2. **Python virtualenv** at `/opt/venv` — Flask, gunicorn, and yt-dlp are
+   installed here; the venv's `bin/` is on `PATH`, so `python`, `gunicorn`,
+   and `yt-dlp` resolve without full paths.
+3. **Application code** — `snag.py`, `gunicorn.conf.py`,
+   `docker-entrypoint.sh`, `frontend/`, and the `yt_summarize/` pipeline
+   scripts, copied into `/app`.
 4. **Runtime defaults** — `DOWNLOAD_DIR=/data`, `SNAG_CONFIG_DIR=/config`,
    `GUNICORN_WORKERS=1`, `PORT=8000`.
-5. **A non-root user** — a `snag` user is created and the process runs as it
-   (never root). `/data`, `/config`, and `/app` are owned by this user.
-6. **A healthcheck** — `curl http://localhost:8000/health` every 30s.
-7. **The command** — `gunicorn -c gunicorn.conf.py snag:app`.
+5. **Non-root user** — the process runs as a dedicated `snag` user; `/data`,
+   `/config`, and `/app` are owned by it.
+6. **Health check** — `curl http://localhost:8000/health` every 30 seconds.
+7. **Command** — `gunicorn -c gunicorn.conf.py snag:app`.
 
-The practical upshot: **you don't need Python, yt-dlp, or ffmpeg on the host
-at all.** Everything the app needs is in the image.
+The practical upshot: **the host needs neither Python, yt-dlp, nor ffmpeg.**
 
-## The environment variables
+## Environment variables
 
-This is the "custom env" part. Every knob Snag exposes is an environment
-variable, and in Docker you set them with `-e` (plain Docker) or the
+Every setting is an environment variable, set with `-e` (plain Docker) or the
 `environment:` block (Compose).
 
-| Variable | Default in image | What it does |
-|----------|------------------|--------------|
-| `DOWNLOAD_DIR` | `/data` | Where finished files are saved. Point this at a mounted volume. |
-| `SNAG_CONFIG_DIR` | `/config` | Where the SQLite database (`snag.db`) lives. Point this at a mounted volume. |
-| `GUNICORN_WORKERS` | `1` | Gunicorn worker count. **Must stay 1** — job state is in process memory, so more workers break status/cancel polling. |
-| `PORT` | `8000` | The port Gunicorn listens on *inside* the container. |
-| `SNAG_USER` | *(unset)* | Username for login. Set both this and `SNAG_PASSWORD` to enable env-based auth. |
-| `SNAG_PASSWORD` | *(unset)* | Password for login. See below. |
-| `SNAG_SECRET` | *(auto-generated)* | The session signing key. If unset, it's generated on first start and stored in the SQLite database. |
+| Variable | Default in image | Purpose |
+|----------|------------------|---------|
+| `DOWNLOAD_DIR` | `/data` | Where finished files are saved; point at a mounted volume |
+| `SNAG_CONFIG_DIR` | `/config` | Where the SQLite database (`snag.db`) lives; point at a mounted volume |
+| `GUNICORN_WORKERS` | `1` | Worker count — **must stay 1** (see below) |
+| `PORT` | `8000` | Port Gunicorn listens on inside the container |
+| `SNAG_USER` | unset | Login username; set with `SNAG_PASSWORD` to enable env auth |
+| `SNAG_PASSWORD` | unset | Login password |
+| `SNAG_SECRET` | auto-generated | Session signing key; generated on first start and stored in the database if unset |
 
 ### The single-worker rule
 
-`GUNICORN_WORKERS` is the one variable that's easy to get wrong. Snag keeps
-its running jobs in a dictionary in process memory. With two or more workers,
-a `/api/status/<id>` request can be handled by a *different* worker than the
-one that registered the job — and that worker has no idea the job exists, so
-you get a 404 and the progress bar freezes. **Leave it at 1.** Concurrency
-comes from Gunicorn's threads, not from workers.
+Snag keeps running jobs in a dictionary in process memory. With two or more
+workers, a `/api/status/<id>` request can land on a worker that never saw the
+job — returning 404 and freezing the progress bar. **Leave
+`GUNICORN_WORKERS=1`**; concurrency comes from Gunicorn's threads.
 
-## Authentication in Docker
+## Authentication
 
-There are two ways to set up login, and they map nicely to Docker:
+### Option A — first-visit setup (no configuration)
 
-### Option A — first-visit setup (no config)
+Start the container without auth variables. The first browser visit redirects
+to a **create account** page. Credentials are stored in `/config/snag.db` and
+persist across restarts and image updates as long as the config volume is
+kept. This is the zero-config path.
 
-Start the container with no auth variables. The first time you open it in a
-browser you'll be redirected to a **"create account"** page. Enter a username
-and password, and you're in. The credentials are stored in the SQLite
-database at `/config/snag.db`, so they persist across restarts and image
-updates as long as the config volume is kept.
+### Option B — fixed credentials via environment variables
 
-This is the zero-config path and what most people want.
-
-### Option B — fixed credentials via env vars
-
-If you'd rather bake the credentials in at deploy time (common for a public
-VPS), set both `SNAG_USER` and `SNAG_PASSWORD`. When both are present they
-**override** any in-browser account — the setup page is skipped and login
-uses those credentials.
+Set both `SNAG_USER` and `SNAG_PASSWORD` to bake credentials in at deploy
+time. When both are present they **override** any in-browser account; the
+setup page is skipped.
 
 ```bash
 docker run -d --name snag -p 8000:8000 \
@@ -91,30 +75,25 @@ docker run -d --name snag -p 8000:8000 \
   -v snag-data:/data -v snag-config:/config snag
 ```
 
-Under the hood, passwords are hashed with PBKDF2-SHA256 (200k iterations,
-per-user salt), and session cookies are `HttpOnly` + `SameSite=Lax` with a
-7-day lifetime. The `/health` endpoint is always open (no auth) so the
-container healthcheck works.
+Passwords are hashed with PBKDF2-SHA256 (200,000 iterations, per-user salt);
+session cookies are `HttpOnly` + `SameSite=Lax` with a 7-day lifetime.
+`/health` is always open so the container health check works.
 
 ### Resetting credentials
 
-From the web UI: go to **History** → click **reset credentials**.
-
-Or from the command line:
+From the UI: **History** → **reset credentials**. Or from the command line:
 
 ```bash
-# Wipe the auth database (Option A)
-docker volume rm <compose>_snag-config     # or docker_snag-config
-
-# Or delete just the DB file from a running container
+docker volume rm <compose-prefix>_snag-config   # wipe the auth database
+# or, inside a running container:
 docker exec snag rm /config/snag.db
 ```
 
-Then reopen the browser — the "create account" page appears again.
+Reopen the browser; the create-account page appears again.
 
 ## Run it
 
-### Plain Docker (pre-built image)
+### Pre-built image
 
 ```bash
 docker pull ghcr.io/drbiobit/snag:latest
@@ -123,14 +102,13 @@ docker run -d --name snag -p 8000:8000 \
   ghcr.io/drbiobit/snag:latest
 ```
 
-- `-p 8000:8000` maps the container's port 8000 to the host's 8000. Change
-  the left side to remap (e.g. `-p 9000:8000` to use host port 9000).
-- `-v snag-data:/data` creates a named volume for your downloads.
-- `-v snag-config:/config` creates a named volume for the auth database.
+- `-p 8000:8000` maps container port 8000 to the host; change the left side
+  to remap (e.g. `-p 9000:8000`).
+- `snag-data` is the downloads volume; `snag-config` holds the auth database.
 
 Open **http://localhost:8000**.
 
-### Plain Docker (build from source)
+### Build from source
 
 ```bash
 docker build -t snag .          # from the project root
@@ -140,17 +118,14 @@ docker run -d --name snag -p 8000:8000 \
 
 ### Docker Compose
 
-The `docker/docker-compose.yml` file is the recommended way to run it — it
-declares the port, the volumes, the environment, a restart policy, and a
-healthcheck in one place:
+The recommended approach — the compose file declares the port, volumes,
+environment, restart policy, and health check in one place:
 
 ```bash
 docker compose -f docker/docker-compose.yml up -d
-docker compose -f docker/docker-compose.yml logs -f     # follow logs
-docker compose -f docker/docker-compose.yml down        # stop (data kept)
+docker compose -f docker/docker-compose.yml logs -f
+docker compose -f docker/docker-compose.yml down    # stop; data kept
 ```
-
-The compose file looks like this (abridged):
 
 ```yaml
 services:
@@ -182,74 +157,53 @@ volumes:
 
 ### Using a `.env` file
 
-You can keep your secrets out of the compose file by using a `.env` file
-(next to the compose file, or in the project root). Copy `.env.example` to
-`.env` and fill it in:
+Keep secrets out of the compose file: copy `.env.example` to `.env`, fill it
+in, and reference the variables with `${VAR}` syntax (or export them before
+`docker compose up`). The `.env` file is git-ignored.
 
-```bash
-cp .env.example .env
-# edit .env, set SNAG_USER / SNAG_PASSWORD / SNAG_SECRET
-```
+## Persisting data
 
-Then reference the variables in the compose `environment:` block with `${VAR}`
-syntax, or export them before running `docker compose up`. The `.env` file is
-git-ignored, so your credentials never get committed.
+Two things must survive restarts and updates:
 
-## Persisting your data
+- **Downloads** — everything in `DOWNLOAD_DIR` (`/data`).
+- **Auth database** — `snag.db` in `SNAG_CONFIG_DIR` (`/config`):
+  credentials, session secret, and download history.
 
-Two things live on disk and you'll want to keep across restarts and image
-updates:
+Mount options:
 
-- **Downloads** — everything in `DOWNLOAD_DIR` (default `/data`).
-- **Auth database** — `snag.db` in `SNAG_CONFIG_DIR` (default `/config`).
-  Contains credentials, session secret, and download history.
+- **Named volumes** (`-v snag-data:/data -v snag-config:/config`) — Docker
+  manages them; they survive `down`/`up` and rebuilds. The compose default.
+- **Bind mounts** (`-v /host/path:/data`) — files live in a visible host
+  folder; handy for backups and direct access.
 
-Each has its own volume so they can be managed independently. The options:
-
-- **Named volume** (`-v snag-data:/data -v snag-config:/config`) — Docker
-  manages them; survive `down`/`up` and image rebuilds. The default in the
-  compose file.
-- **Host bind mount** (`-v /host/path:/data`) — the files live in a folder you
-  can see and grab directly on the host. Handy for backing up or for pulling
-  files off without `docker cp`.
-
-If you don't mount a volume, data is written to the container's
-writable layer and is **lost when the container is removed**.
+Without a volume, data lives in the container's writable layer and is **lost
+when the container is removed**.
 
 ## Health check and monitoring
 
-The image's healthcheck calls `GET /health` every 30 seconds:
-
 ```bash
-# See container health (shows "healthy" when up)
 docker ps --filter name=snag --format '{{.Names}} {{.Status}}'
-
-# Hit the endpoint directly
 curl http://localhost:8000/health
 # {"status":"ok","app":"snag","active_jobs":0,"uptime_seconds":...}
 ```
 
-`active_jobs` tells you how many downloads are currently running — useful for
-a monitoring dashboard or alert.
+`active_jobs` reports how many downloads are running — useful for dashboards
+and alerts.
 
-## Updating the image
+## Updating
 
 ```bash
-# Pull the new image
 docker pull ghcr.io/drbiobit/snag:latest
-
-# Recreate the container (data volumes are untouched)
 docker compose -f docker/docker-compose.yml down
 docker compose -f docker/docker-compose.yml up -d
 ```
 
-Your downloads and credentials survive because they live in the volumes, not in
-the image.
+Downloads and credentials survive because they live in volumes, not the image.
 
-## Putting it behind a reverse proxy
+## Reverse proxy
 
-For a public HTTPS URL, run a reverse proxy (Caddy or Nginx) in front of the
-container and point it at `localhost:8000`. With Caddy:
+For a public HTTPS URL, put Caddy or Nginx in front and proxy to
+`localhost:8000`. Caddy handles TLS automatically:
 
 ```
 snag.example.com {
@@ -257,21 +211,15 @@ snag.example.com {
 }
 ```
 
-Caddy handles TLS automatically. You can also run the proxy in the same
-Compose file as a second service if you want everything in one stack.
+The proxy can also run as a second service in the same Compose file.
 
 ## Troubleshooting
 
-- **Container starts then the healthcheck fails** — check
-  `docker compose … logs`. Usually the port is wrong or the app crashed on
-  boot.
-- **Downloads disappear after a restart** — you didn't mount a volume. Add
-  `-v snag-data:/data` (or the compose volume) and restart.
-- **Credentials disappear after a restart** — you didn't mount the config
-  volume. Add `-v snag-config:/config` (or the compose volume) and restart.
-- **Progress bar freezes / status 404** — `GUNICORN_WORKERS` is greater than
-  1. Set it to `1`.
-- **"yt-dlp not found" inside the container** — this shouldn't happen with the
-  official image (yt-dlp is baked in). If you built a custom image, make sure
-  the `Dockerfile` still installs yt-dlp into the venv.
-- **Port conflict** — change the host port in `-p <host>:8000`.
+| Symptom | Cause and fix |
+|---------|---------------|
+| Container starts, health check fails | Check `docker compose … logs`; usually a wrong port or a boot crash |
+| Downloads disappear after restart | No volume mounted — add `-v snag-data:/data` |
+| Credentials disappear after restart | Config volume not mounted — add `-v snag-config:/config` |
+| Progress bar freezes / status 404 | `GUNICORN_WORKERS` > 1 — set it to `1` |
+| "yt-dlp not found" in container | Should not happen with the official image; in a custom build, ensure the Dockerfile installs yt-dlp into the venv |
+| Port conflict | Change the host side of `-p <host>:8000` |
