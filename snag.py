@@ -183,8 +183,14 @@ except (PermissionError, OSError):
 import sqlite3
 
 def _get_db():
-    """Open a SQLite connection (one per call, closed after use)."""
-    conn = sqlite3.connect(DB_PATH)
+    """Open a SQLite connection (one per call, closed after use).
+
+    WAL mode + a generous busy timeout so concurrent threads (status polls,
+    history writes, meta reads under Gunicorn's worker threads) can share the
+    database without hitting 'database is locked'.
+    """
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.execute('PRAGMA journal_mode=WAL')
     conn.row_factory = sqlite3.Row
     return conn
 
