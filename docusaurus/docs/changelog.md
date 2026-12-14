@@ -8,7 +8,11 @@ title: Changelog
 Every release of Snag, newest first. Version numbers follow
 [semantic versioning](https://semver.org/).
 
-## Unreleased
+## v1.5.0 — Job queue and auth hardening (2026-12-15)
+
+Downloads no longer get rejected when the concurrency limit is hit — they
+queue up and start automatically. Plus auth hardening and a thread-safety
+fix in the job table.
 
 - **Added** — job queue: when `MAX_CONCURRENT` is reached, new downloads are
   queued (up to 8) and started automatically as slots free up, instead of
@@ -16,6 +20,8 @@ Every release of Snag, newest first. Version numbers follow
 - **Added** — auth rate limiting: `/api/login` and `/api/setup` allow 10
   attempts per IP per 5 minutes (`429` beyond that).
 - **Changed** — first-run password minimum raised from 4 to 8 characters.
+- **Fixed** — all job-table accesses in the download worker now go through
+  `jobs_lock`, eliminating a read/write race under concurrent threads.
 
 ## v1.4.0 — Multi-site support and robustness fixes (2026-12-15)
 
