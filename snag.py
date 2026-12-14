@@ -3,8 +3,9 @@ Snag
 ====
 
 A small web app that wraps the `yt-dlp` command-line tool so you can
-download YouTube videos, playlists, channels, user profiles and MP3s
-from a browser.
+download videos, playlists, channels and audio from YouTube — plus any
+other site yt-dlp supports (Vimeo, Twitter/X, TikTok, podcasts, direct
+media links, …) — from a browser.
 
 How it works:
     1. The browser (frontend/) sends a download request to this Flask app.
@@ -415,8 +416,9 @@ VIDEO_FORMATS = {'mp4', 'webm', 'mkv', 'mov'}
 AUDIO_FORMATS = {'mp3', 'm4a', 'wav', 'ogg', 'flac'}
 
 # Matches common YouTube URL shapes (watch, playlist, channel, user, etc.).
-# Anchored to the whole string and excludes characters that would let a
-# crafted URL smuggle markup into a page that renders URLs (History).
+# Used only for YouTube-specific hints (bulk detection in the UI). Any
+# http(s) URL is accepted for downloading - yt-dlp supports thousands of
+# sites beyond YouTube.
 YT_RE = re.compile(
     r'^(https?://)?(www\.|m\.|music\.)?'
     r'(youtube\.com/(watch|playlist|shorts|v|embed|live|channel|user|c|@)'
@@ -440,8 +442,21 @@ COOKIE_BROWSERS = {'chrome', 'firefox', 'edge', 'safari', 'brave', 'chromium', '
 # ---------------------------------------------------------------------------
 
 def is_valid_url(url):
-    """Return True if the given string looks like a YouTube URL."""
-    return bool(YT_RE.match(url.strip()))
+    """Return True if the string is an http(s) URL yt-dlp can fetch.
+
+    yt-dlp supports YouTube plus thousands of other sites, so any http(s)
+    link is accepted. Characters that could smuggle markup into pages that
+    render the URL (History) are rejected.
+    """
+    u = (url or '').strip()
+    if not u.lower().startswith(('http://', 'https://')):
+        return False
+    return not any(c in u for c in '<>"\' \n\r\t')
+
+
+def is_youtube_url(url):
+    """Return True if the string looks like a YouTube URL (for UI hints)."""
+    return bool(YT_RE.match((url or '').strip()))
 
 
 def is_valid_time(s):
@@ -519,7 +534,7 @@ def build_args(url, d, audio_only, audio_format, audio_quality,
     Build the full `yt-dlp` command-line argument list for a download.
 
     Args:
-        url:             the YouTube URL to download
+        url:             the URL to download (YouTube or any yt-dlp site)
         d:               the raw request body (has 'type' and 'format')
         audio_only:      True if the user wants audio extraction (mp3, etc.)
         audio_format:    target audio format, e.g. 'mp3'
@@ -1436,9 +1451,10 @@ def ai_summarize():
 @app.route('/api/validate', methods=['POST'])
 @login_required
 def validate():
-    """Check whether the submitted string is a valid YouTube URL."""
+    """Check whether the submitted string is a usable download URL."""
     url = (request.get_json(silent=True) or {}).get('url', '').strip()
-    return jsonify(valid=is_valid_url(url), url=url, bulk=is_bulk(url))
+    return jsonify(valid=is_valid_url(url), url=url, bulk=is_bulk(url),
+                   youtube=is_youtube_url(url))
 
 
 @app.route('/api/download', methods=['POST'])
@@ -1453,9 +1469,9 @@ def download():
     d = request.get_json(silent=True) or {}
     url = d.get('url', '').strip()
 
-    # Reject anything that isn't a YouTube URL.
+    # Reject anything that isn't an http(s) URL.
     if not is_valid_url(url):
-        return jsonify(success=False, error='Invalid YouTube URL'), 400
+        return jsonify(success=False, error='Invalid URL (must start with http:// or https://)'), 400
 
     # Resolve and validate every user-supplied value before they reach yt-dlp.
     url_type = str(d.get('type', 'video') or 'video').strip().lower()
@@ -1597,7 +1613,7 @@ def preview():
     if not url:
         return jsonify(success=False, error='No URL provided'), 400
     if not is_valid_url(url):
-        return jsonify(success=False, error='Invalid YouTube URL'), 400
+        return jsonify(success=False, error='Invalid URL (must start with http:// or https://)'), 400
 
     # Enforce the preview concurrency limit (each preview spawns a yt-dlp
     # process, so an unbounded number of them would be a cheap DoS).
