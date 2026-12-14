@@ -1549,7 +1549,10 @@ def list_downloads():
     for root, _, names in os.walk(DOWNLOADS_DIR):
         for name in names:
             path = os.path.join(root, name)
-            st = os.stat(path)
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue  # file was deleted between walk and stat - skip it
             files.append({
                 'name': os.path.relpath(path, DOWNLOADS_DIR),
                 'size': st.st_size,
