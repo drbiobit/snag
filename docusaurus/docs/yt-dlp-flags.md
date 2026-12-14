@@ -1,475 +1,347 @@
 ---
-title: yt-dlp Flags Reference
+title: yt-dlp Flags
 sidebar_position: 3
 ---
 
-# YT-DLP Command Line Flags Reference
+# yt-dlp Flags Reference
 
-## Overview
+A reference for the yt-dlp command-line flags relevant to Snag, followed by
+the complete upstream flag list. Full upstream documentation:
+[github.com/yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp#readme).
 
-This document provides a comprehensive reference of all yt-dlp command-line flags and options. This is essential for building the web UI to properly pass parameters to yt-dlp.
+## What Snag exposes
 
-**yt-dlp Version**: Feature-rich command-line audio/video downloader  
-**Full Documentation**: https://github.com/yt-dlp/yt-dlp#readme
+Every UI option maps to a flag assembled by `build_args` in `snag.py`:
+
+| Snag option | yt-dlp flag(s) |
+|-------------|----------------|
+| Quality (best / 1080 / 720 / 480) | `-f bestvideo[height<=N]+bestaudio/best[height<=N]` |
+| Output container (mp4/webm/mkv/mov) | `--merge-output-format` |
+| Audio-only + format (mp3/m4a/wav/ogg/flac) | `-x --audio-format` |
+| Audio bitrate | `--audio-quality` |
+| Bulk download | `--yes-playlist` |
+| Playlist item picker | `--playlist-items` |
+| Playlist index mode (m3u/mkv/mp4) | `--playlist-index` |
+| Output template (single videos) | `-o` (confined to the downloads folder) |
+| Safe filenames | `--restrict-filenames` (always on) |
+| Embed metadata | `--embed-metadata --embed-thumbnail --embed-chapters` |
+| Subtitles | `--write-subs --sub-langs`, optionally `--embed-subs` |
+| Clip trimming | `--download-sections start-end --force-keyframes-at-cuts` |
+| Resume | `--continue --break-on-existing` |
+| Fragment threads | `-N` |
+| Cookies from browser | `--cookies-from-browser` |
+| Thumbnails only | `--write-thumbnail --skip-download` |
+| Preview (no download) | `-J`, with `--flat-playlist` for collections |
+
+The remainder of this page is the full upstream reference for context.
 
 ---
 
-## 📋 Table of Contents
-
-1. [General Options](#general-options)
-2. [Video Selection](#video-selection)
-3. [Download Options](#download-options)
-4. [Filesystem Options](#filesystem-options)
-5. [Format Selection](#format-selection)
-6. [Post-Processing Options](#post-processing-options)
-7. [Thumbnail Options](#thumbnail-options)
-8. [Subtitle Options](#subtitle-options)
-9. [Authentication Options](#authentication-options)
-10. [Verbosity & Simulation](#verbosity--simulation)
-11. [Workarounds](#workarounds)
-12. [Extractor Options](#extractor-options)
-13. [SponsorBlock Options](#sponsorblock-options)
-
----
-
-## 🎛️ General Options {#general-options}
+## General options
 
 | Flag | Description |
 |------|-------------|
-| `-h, --help` | Print this help text and exit |
-| `--version` | Print program version and exit |
-| `-U, --update` | Update this program to the latest version |
+| `-h, --help` | Print help and exit |
+| `--version` | Print version and exit |
+| `-U, --update` | Update to the latest version |
 | `--no-update` | Do not check for updates (default) |
-| `--update-to [CHANNEL]@[TAG]` | Upgrade/downgrade to a specific version. Supported channels: stable, nightly, master |
-| `-i, --ignore-errors` | Ignore download and postprocessing errors. Consider successful even if postprocessing fails |
-| `--no-abort-on-error` | Continue with next video on download errors (default) |
-| `--abort-on-error` | Abort downloading if an error occurs |
+| `--update-to [CHANNEL]@[TAG]` | Upgrade/downgrade to a specific version (stable, nightly, master) |
+| `-i, --ignore-errors` | Ignore download and postprocessing errors |
+| `--no-abort-on-error` | Continue with the next video on errors (default) |
+| `--abort-on-error` | Abort on the first error |
 | `--list-extractors` | List all supported extractors and exit |
 | `--extractor-descriptions` | Print descriptions for all extractors |
-| `--simulate` | Do not download the video and do not write anything to disk |
-| `--no-simulate` | Download the video even if printing/listing options are used |
+| `--simulate` | Do not download or write anything |
+| `--no-simulate` | Download even if printing/listing options are used |
 
----
-
-## 🎬 Video Selection {#video-selection}
+## Video selection
 
 | Flag | Description |
 |------|-------------|
-| `-I, --playlist-items ITEM_SPEC` | Comma-separated playlist indices to download. Supports ranges `[START]:[STOP][:STEP]`. Example: `-I 1:3,7,-5::2` |
-| `--min-filesize SIZE` | Abort download if filesize is smaller than SIZE (e.g., 50k, 44.6M) |
-| `--max-filesize SIZE` | Abort download if filesize is larger than SIZE |
-| `--date DATE` | Download only videos uploaded on this date. Format: `YYYYMMDD` or `now|today|yesterday[-N[day|week|month|year]]` |
-| `--datebefore DATE` | Download only videos uploaded on or before this date |
-| `--dateafter DATE` | Download only videos uploaded on or after this date |
-| `--match-filters FILTER` | Generic video filter. Compare OUTPUT TEMPLATE fields with operators |
-| `--no-match-filters` | Do not use any --match-filters (default) |
-| `--break-match-filters FILTER` | Same as --match-filters but stops download when video is rejected |
-| `--no-playlist` | Download only the video, if URL refers to video and playlist |
-| `--yes-playlist` | Download the playlist, if URL refers to video and playlist |
-| `--age-limit YEARS` | Download only videos suitable for the given age |
-| `--download-archive FILE` | Download only videos not listed in archive file. Record IDs of all downloaded videos |
-| `--no-download-archive` | Do not use archive file (default) |
-| `--max-downloads NUMBER` | Abort after downloading NUMBER files |
-| `--break-on-existing` | Stop download process when encountering file in archive |
-| `--no-break-on-existing` | Do not stop when encountering existing file (default) |
-| `--skip-playlist-after-errors N` | Number of allowed failures until rest of playlist is skipped |
+| `-I, --playlist-items SPEC` | Playlist indices to download; supports ranges (e.g. `1,3,5-10`, `1:3,7,-5::2`) |
+| `--min-filesize SIZE` | Abort if the file is smaller than SIZE (e.g. 50k, 44.6M) |
+| `--max-filesize SIZE` | Abort if the file is larger than SIZE |
+| `--date DATE` | Only videos uploaded on this date (`YYYYMMDD`, or `now|today|yesterday[-N[day|week|month|year]]`) |
+| `--datebefore DATE` | Only videos uploaded on or before this date |
+| `--dateafter DATE` | Only videos uploaded on or after this date |
+| `--match-filters FILTER` | Generic filter comparing output-template fields |
+| `--no-match-filters` | Do not use any `--match-filters` (default) |
+| `--break-match-filters FILTER` | Like `--match-filters` but stops on rejection |
+| `--no-playlist` | Download only the video when the URL refers to both |
+| `--yes-playlist` | Download the playlist when the URL refers to both |
+| `--age-limit YEARS` | Only videos suitable for the given age |
+| `--download-archive FILE` | Skip videos listed in the archive file; record downloaded IDs |
+| `--no-download-archive` | Do not use an archive file (default) |
+| `--max-downloads N` | Abort after downloading N files |
+| `--break-on-existing` | Stop when encountering a file already in the archive |
+| `--no-break-on-existing` | Do not stop on existing files (default) |
+| `--skip-playlist-after-errors N` | Allowed failures before skipping the rest of the playlist |
 
----
-
-## 📥 Download Options {#download-options}
+## Download options
 
 | Flag | Description |
 |------|-------------|
-| `-N, --concurrent-fragments N` | Number of fragments of DASH/HLS video downloaded concurrently (default: 1) |
-| `-r, --limit-rate RATE` | Maximum download rate in bytes per second (e.g., 50K, 4.2M) |
-| `--throttled-rate RATE` | Minimum download rate below which throttling is assumed |
-| `-R, --retries RETRIES` | Number of retries (default: 10), or "infinite" |
-| `--file-access-retries RETRIES` | Number of times to retry on file access error (default: 3) |
-| `--fragment-retries RETRIES` | Number of retries for a fragment (default: 10) |
-| `--retry-sleep [TYPE:]EXPR` | Time to sleep between retries in seconds |
-| `--skip-unavailable-fragments` | Skip unavailable fragments for DASH, hlsnative, ISM (default) |
-| `--abort-on-unavailable-fragments` | Abort download if fragment unavailable |
-| `--keep-fragments` | Keep downloaded fragments on disk after download |
+| `-N, --concurrent-fragments N` | Concurrent DASH/HLS fragments (default 1) |
+| `-r, --limit-rate RATE` | Maximum download rate (e.g. 50K, 4.2M) |
+| `--throttled-rate RATE` | Rate below which throttling is assumed |
+| `-R, --retries N` | Retries (default 10), or `infinite` |
+| `--file-access-retries N` | Retries on file access errors (default 3) |
+| `--fragment-retries N` | Retries per fragment (default 10) |
+| `--retry-sleep [TYPE:]EXPR` | Sleep between retries |
+| `--skip-unavailable-fragments` | Skip unavailable DASH/HLS/ISM fragments (default) |
+| `--abort-on-unavailable-fragments` | Abort when a fragment is unavailable |
+| `--keep-fragments` | Keep fragments after download |
 | `--no-keep-fragments` | Delete fragments after download (default) |
-| `--buffer-size SIZE` | Size of download buffer (default: 1024) |
-| `--resize-buffer` | Automatically resize buffer from initial value |
-| `--playlist-random` | Download playlist videos in random order |
-| `--lazy-playlist` | Process playlist entries as they are received |
-| `--no-lazy-playlist` | Process videos after entire playlist is parsed (default) |
-| `--hls-use-mpegts` | Use mpegts container for HLS videos (default for live streams) |
-| `--no-hls-use-mpegts` | Do not use mpegts container |
-| `--download-sections REGEX` | Download only chapters matching regular expression |
-| `--downloader [PROTO:]NAME` | Name of external downloader (native, aria2c, axel, curl, ffmpeg, httpie, wget) |
-| `--downloader-args NAME:ARGS` | Give arguments to external downloader |
+| `--buffer-size SIZE` | Download buffer size (default 1024) |
+| `--resize-buffer` | Automatically resize the buffer |
+| `--playlist-random` | Download playlist items in random order |
+| `--lazy-playlist` | Process playlist entries as received |
+| `--no-lazy-playlist` | Process after the playlist is fully parsed (default) |
+| `--hls-use-mpegts` | Use the mpegts container for HLS (default for live) |
+| `--no-hls-use-mpegts` | Do not use mpegts |
+| `--download-sections REGEX` | Download only matching chapters/sections |
+| `--downloader [PROTO:]NAME` | External downloader (native, aria2c, axel, curl, ffmpeg, httpie, wget) |
+| `--downloader-args NAME:ARGS` | Arguments for the external downloader |
 
----
-
-## 📁 Filesystem Options {#filesystem-options}
+## Filesystem options
 
 | Flag | Description |
 |------|-------------|
-| `-a, --batch-file FILE` | File containing URLs to download (one per line). Use "-" for stdin |
-| `--no-batch-file` | Do not read URLs from batch file (default) |
-| `-P, --paths [TYPES:]PATH` | Paths where files should be downloaded. Supports "home" and "temp" types |
-| `-o, --output [TYPES:]TEMPLATE` | Output filename template. See OUTPUT TEMPLATE section |
-| `--output-na-placeholder TEXT` | Placeholder for unavailable fields in --output (default: "NA") |
-| `--restrict-filenames` | Restrict filenames to ASCII characters, avoid "&" and spaces |
-| `--no-restrict-filenames` | Allow Unicode characters, "&" and spaces (default) |
-| `--windows-filenames` | Force filenames to be Windows-compatible |
-| `--no-windows-filenames` | Sanitize filenames minimally (default) |
-| `--trim-filenames LENGTH` | Limit filename length (excluding extension) |
-| `-w, --no-overwrites` | Do not overwrite any files |
-| `--force-overwrites` | Overwrite all video and metadata files (includes --no-continue) |
-| `--no-force-overwrites` | Do not overwrite video, but overwrite related files (default) |
-| `-c, --continue` | Resume partially downloaded files/fragments (default) |
-| `--no-continue` | Do not resume partially downloaded fragments |
-| `--part` | Use .part files instead of writing directly into output file (default) |
-| `--no-part` | Do not use .part files - write directly into output file |
-| `--mtime` | Use Last-modified header to set file modification time |
-| `--no-mtime` | Do not use Last-modified header (default) |
-| `--write-description` | Write video description to .description file |
-| `--no-write-description` | Do not write video description (default) |
-| `--write-info-json` | Write video metadata to .info.json file |
-| `--no-write-info-json` | Do not write video metadata (default) |
-| `--write-playlist-metafiles` | Write playlist metadata with --write-info-json (default) |
-| `--no-write-playlist-metafiles` | Do not write playlist metadata |
+| `-a, --batch-file FILE` | File of URLs to download (`-` for stdin) |
+| `--no-batch-file` | Do not read a batch file (default) |
+| `-P, --paths [TYPES:]PATH` | Where files go (home, temp types) |
+| `-o, --output [TYPES:]TEMPLATE` | Output filename template (see below) |
+| `--output-na-placeholder TEXT` | Placeholder for unavailable fields (default "NA") |
+| `--restrict-filenames` | ASCII filenames, no `&` or spaces |
+| `--no-restrict-filenames` | Allow Unicode, `&`, spaces (default) |
+| `--windows-filenames` | Force Windows-compatible filenames |
+| `--no-windows-filenames` | Minimal sanitization (default) |
+| `--trim-filenames LENGTH` | Limit filename length |
+| `-w, --no-overwrites` | Never overwrite files |
+| `--force-overwrites` | Overwrite everything (implies `--no-continue`) |
+| `--no-force-overwrites` | Overwrite video only (default) |
+| `-c, --continue` | Resume partial downloads (default) |
+| `--no-continue` | Do not resume |
+| `--part` | Use `.part` files (default) |
+| `--no-part` | Write directly into the output file |
+| `--mtime` / `--no-mtime` | Use / ignore Last-modified for file time (default: ignore) |
+| `--write-description` | Write description to a `.description` file |
+| `--write-info-json` | Write metadata to `.info.json` |
+| `--write-playlist-metafiles` | Write playlist metadata alongside infojson (default) |
 | `--clean-info-json` | Remove internal metadata from infojson (default) |
-| `--no-clean-info-json` | Write all fields to infojson |
-| `--write-comments` | Retrieve video comments for infojson |
-| `--no-write-comments` | Do not retrieve comments |
-| `--load-info-json FILE` | JSON file containing video information (created with --write-info-json) |
-| `--cookies FILE` | Netscape formatted file to read cookies from |
-| `--no-cookies` | Do not read/dump cookies from/to file (default) |
-| `--cookies-from-browser BROWSER` | Load cookies from browser (brave, chrome, chromium, edge, firefox, opera, safari, vivaldi, whale) |
-| `--no-cookies-from-browser` | Do not load cookies from browser (default) |
-| `--cache-dir DIR` | Location for yt-dlp cache files (default: `${XDG_CACHE_HOME}`/yt-dlp) |
+| `--write-comments` | Retrieve comments for infojson |
+| `--load-info-json FILE` | Load video info from a previously written infojson |
+| `--cookies FILE` | Netscape-format cookie file |
+| `--no-cookies` | Ignore cookie files (default) |
+| `--cookies-from-browser BROWSER` | Load cookies from a browser (brave, chrome, chromium, edge, firefox, opera, safari, vivaldi, whale, …) |
+| `--no-cookies-from-browser` | Do not load browser cookies (default) |
+| `--cache-dir DIR` | Cache location (default `${XDG_CACHE_HOME}/yt-dlp`) |
 | `--no-cache-dir` | Disable filesystem caching |
-| `--rm-cache-dir` | Delete all filesystem cache files |
+| `--rm-cache-dir` | Delete all cache files |
 
----
-
-## 🎨 Format Selection {#format-selection}
+## Format selection
 
 | Flag | Description |
 |------|-------------|
-| `-f, --format FORMAT` | Video format code. See FORMAT SELECTION for details |
-| `-S, --format-sort SORTORDER` | Sort formats by given fields |
-| `--format-sort-reset` | Disregard previous user specified sort order |
-| `--format-sort-force` | Force user specified sort order to have precedence |
-| `--no-format-sort-force` | Some fields have precedence over user sort (default) |
-| `--video-multistreams` | Allow multiple video streams to be merged |
-| `--no-video-multistreams` | Only one video stream per output file (default) |
-| `--audio-multistreams` | Allow multiple audio streams to be merged |
-| `--no-audio-multistreams` | Only one audio stream per output file (default) |
-| `--prefer-free-formats` | Prefer video formats with free containers |
-| `--no-prefer-free-formats` | Don't give preference to free containers (default) |
-| `--check-formats` | Make sure formats are selected from downloadable ones |
-| `--check-all-formats` | Check all formats for downloadability |
-| `--no-check-formats` | Don't check formats (default) |
-| `-F, --list-formats` | List available formats of each video |
-| `--merge-output-format FORMAT` | Containers for merging formats (avi, flv, mkv, mov, mp4, webm) |
+| `-f, --format FORMAT` | Format selector (see below) |
+| `-S, --format-sort SORTORDER` | Sort formats by fields |
+| `--format-sort-reset` | Disregard previous sort order |
+| `--format-sort-force` | Force user sort order to take precedence |
+| `--no-format-sort-force` | Some fields keep precedence (default) |
+| `--video-multistreams` / `--no-video-multistreams` | Allow / restrict multiple video streams (default: one) |
+| `--audio-multistreams` / `--no-audio-multistreams` | Allow / restrict multiple audio streams (default: one) |
+| `--prefer-free-formats` | Prefer free containers |
+| `--check-formats` | Ensure selected formats are downloadable |
+| `--check-all-formats` | Check all formats |
+| `-F, --list-formats` | List available formats |
+| `--merge-output-format FORMAT` | Container for merged streams (avi, flv, mkv, mov, mp4, webm) |
 
-### Common Format Codes
+Common format codes:
 
-| Code | Description |
-|------|-------------|
-| `best` | Best video available |
-| `bestaudio` | Best audio available |
-| `w*` | WebM format |
-| `mp4*` | MP4 format |
-| `1080` | 1080p resolution |
-| `720` | 720p resolution |
-| `540` | 540p resolution |
-| `ba` | Best audio |
-| `bv*` | Best video |
-| `b*` | Any video |
-| `a*` | Any audio |
-| `bestvideo+bestaudio` | Best video + best audio merged |
-| `bestvideo/best` | Best video or best available |
+| Code | Meaning |
+|------|---------|
+| `best` | Best available |
+| `bestaudio` / `ba` | Best audio |
+| `bv*` / `b*` / `a*` | Best / any video / any audio |
+| `bestvideo+bestaudio` | Best video and best audio, merged |
+| `1080` / `720` / `540` | Resolution-capped selection |
 
----
-
-## 🎵 Post-Processing Options {#post-processing-options}
+## Post-processing options
 
 | Flag | Description |
 |------|-------------|
-| `-x, --extract-audio` | Convert video files to audio-only files (requires ffmpeg) |
-| `--audio-format FORMAT` | Format to convert audio to when -x is used (best, aac, alac, flac, m4a, mp3, opus, vorbis, wav) |
-| `--audio-quality QUALITY` | Specify ffmpeg audio quality (0=best to 10=worst for VBR, or bitrate like 128K). Default: 5 |
-| `--remux-video FORMAT` | Remux video into another container (avi, flv, gif, mkv, mov, mp4, webm, aac, flac, m4a, mka, mp3, ogg, opus, vorbis, wav) |
-| `--recode-video FORMAT` | Re-encode video into another format if necessary |
-| `--postprocessor-args NAME:ARGS` | Give arguments to postprocessors. Supported: Merger, ModifyChapters, SplitChapters, ExtractAudio, VideoRemuxer, VideoConvertor, Metadata, EmbedSubtitle, EmbedThumbnail, SubtitlesConvertor, ThumbnailsConvertor, FixupStretched, FixupM4a, FixupM3u8, FixupTimestamp, FixupDuration |
-| `-k, --keep-video` | Keep intermediate video file on disk after post-processing |
-| `--no-keep-video` | Delete intermediate video file (default) |
-| `--post-overwrites` | Overwrite post-processed files (default) |
-| `--no-post-overwrites` | Do not overwrite post-processed files |
-| `--embed-subs` | Embed subtitles in video (only for mp4, webm, mkv) |
-| `--no-embed-subs` | Do not embed subtitles (default) |
-| `--embed-thumbnail` | Embed thumbnail in video as cover art |
-| `--no-embed-thumbnail` | Do not embed thumbnail (default) |
-| `--embed-metadata` | Embed metadata to video file (Alias: --add-metadata) |
-| `--no-embed-metadata` | Do not add metadata (default) |
-| `--embed-chapters` | Add chapter markers to video file (Alias: --add-chapters) |
-| `--no-embed-chapters` | Do not add chapter markers (default) |
-| `--embed-info-json` | Embed infojson as attachment to mkv/mka files |
-| `--no-embed-info-json` | Do not embed infojson |
-| `--parse-metadata [WHEN:]FROM:TO` | Parse additional metadata like title/artist from other fields |
-| `--replace-in-metadata [WHEN:]FIELDS REGEX REPLACE` | Replace text in metadata field using regex |
-| `--xattrs` | Write metadata to video file's xattrs |
-| `--concat-playlist POLICY` | Concatenate videos in playlist (never, always, multi_video). Default: multi_video |
-| `--fixup POLICY` | Automatically correct known faults (never, warn, detect_or_warn, force). Default: detect_or_warn |
-| `--ffmpeg-location PATH` | Location of ffmpeg binary |
-| `--exec [WHEN:]CMD` | Execute a command after download |
-| `--no-exec` | Remove any previously defined --exec |
-| `--convert-subs FORMAT` | Convert subtitles to another format (ass, lrc, srt, vtt). Use "none" to disable |
-| `--convert-thumbnails FORMAT` | Convert thumbnails (jpg, png, webp). Use "none" to disable |
-| `--split-chapters` | Split video into multiple files based on chapters |
-| `--no-split-chapters` | Do not split based on chapters (default) |
-| `--remove-chapters REGEX` | Remove chapters whose title matches regex |
-| `--no-remove-chapters` | Do not remove chapters (default) |
-| `--force-keyframes-at-cuts` | Force keyframes at cuts (slow, requires re-encode) |
-| `--no-force-keyframes-at-cuts` | Do not force keyframes (default) |
-| `--use-postprocessor NAME[:ARGS]` | Enable plugin postprocessors with optional arguments |
+| `-x, --extract-audio` | Extract audio (requires ffmpeg) |
+| `--audio-format FORMAT` | Target audio format (best, aac, alac, flac, m4a, mp3, opus, vorbis, wav) |
+| `--audio-quality Q` | ffmpeg quality: 0 (best) to 10 (worst) VBR, or a bitrate like `128K` (default 5) |
+| `--remux-video FORMAT` | Remux into another container |
+| `--recode-video FORMAT` | Re-encode when necessary |
+| `--postprocessor-args NAME:ARGS` | Arguments for postprocessors (Merger, ExtractAudio, Metadata, …) |
+| `-k, --keep-video` | Keep the intermediate video file |
+| `--post-overwrites` / `--no-post-overwrites` | Overwrite post-processed files (default: yes) |
+| `--embed-subs` | Embed subtitles (mp4, webm, mkv) |
+| `--embed-thumbnail` | Embed the thumbnail as cover art |
+| `--embed-metadata` | Embed metadata (alias: `--add-metadata`) |
+| `--embed-chapters` | Embed chapter markers (alias: `--add-chapters`) |
+| `--embed-info-json` | Embed infojson in mkv/mka |
+| `--parse-metadata FROM:TO` | Parse extra metadata fields |
+| `--replace-in-metadata FIELDS REGEX REPLACE` | Regex-replace metadata text |
+| `--xattrs` | Write metadata to xattrs |
+| `--concat-playlist POLICY` | Concatenate playlist videos (never, always, multi_video) |
+| `--fixup POLICY` | Auto-correct known faults |
+| `--ffmpeg-location PATH` | Locate the ffmpeg binary |
+| `--exec [WHEN:]CMD` | Run a command around the download |
+| `--convert-subs FORMAT` | Convert subtitles (ass, lrc, srt, vtt) |
+| `--convert-thumbnails FORMAT` | Convert thumbnails (jpg, png, webp) |
+| `--split-chapters` | Split into files by chapters |
+| `--remove-chapters REGEX` | Remove chapters matching a regex |
+| `--force-keyframes-at-cuts` | Clean cut points (slower; re-encodes) |
+| `--use-postprocessor NAME[:ARGS]` | Enable a plugin postprocessor |
 
-### MP3 Conversion Examples
+MP3 examples:
 
 ```bash
-# Basic MP3 conversion
+# Basic conversion
 yt-dlp -x --audio-format mp3 URL
 
-# High quality MP3 (320kbps)
+# Highest quality (VBR best)
 yt-dlp -x --audio-format mp3 --audio-quality 0 URL
-
-# Standard quality MP3 (128kbps)
-yt-dlp -x --audio-format mp3 --audio-quality 4 --postprocessor-args ExtractAudio:ffmpeg:-b:a 128k URL
 ```
 
----
-
-## 🖼️ Thumbnail Options {#thumbnail-options}
+## Thumbnail options
 
 | Flag | Description |
 |------|-------------|
-| `--write-thumbnail` | Write thumbnail image to disk |
-| `--no-write-thumbnail` | Do not write thumbnail image (default) |
-| `--write-all-thumbnails` | Write all thumbnail image formats to disk |
-| `--list-thumbnails` | List available thumbnails of each video |
+| `--write-thumbnail` | Write the thumbnail to disk |
+| `--write-all-thumbnails` | Write all thumbnail formats |
+| `--list-thumbnails` | List available thumbnails |
 
----
-
-## 📝 Subtitle Options {#subtitle-options}
+## Subtitle options
 
 | Flag | Description |
 |------|-------------|
-| `--write-subs` | Write subtitle file |
-| `--no-write-subs` | Do not write subtitle file (default) |
-| `--write-auto-subs` | Write automatically generated subtitle file (Alias: --write-automatic-subs) |
-| `--no-write-auto-subs` | Do not write auto-generated subtitles (default) |
-| `--list-subs` | List available subtitles of each video |
-| `--sub-format FORMAT` | Subtitle format preference separated by "/", e.g., "srt" or "ass/srt/best" |
-| `--sub-langs LANGS` | Languages of subtitles to download (can be regex or "all"). Use "-" to exclude. Example: `--sub-langs "en.*,ja"` |
+| `--write-subs` | Write subtitle files |
+| `--write-auto-subs` | Write auto-generated subtitles |
+| `--list-subs` | List available subtitles |
+| `--sub-format FORMAT` | Format preference (e.g. `srt`, `ass/srt/best`) |
+| `--sub-langs LANGS` | Languages to download (codes, regex, or `all`; `-` excludes) |
 
----
-
-## 🔐 Authentication Options {#authentication-options}
+## Authentication options
 
 | Flag | Description |
 |------|-------------|
-| `-u, --username USERNAME` | Login with this account ID |
-| `-p, --password PASSWORD` | Account password. If omitted, yt-dlp will ask interactively |
-| `-2, --twofactor TWOFACTOR` | Two-factor authentication code |
-| `-n, --netrc` | Use .netrc authentication data |
-| `--netrc-location PATH` | Location of .netrc authentication data |
-| `--netrc-cmd NETRC_CMD` | Command to execute to get credentials |
+| `-u, --username` / `-p, --password` | Account credentials |
+| `-2, --twofactor CODE` | Two-factor code |
+| `-n, --netrc` | Use `.netrc` credentials |
+| `--netrc-location PATH` / `--netrc-cmd CMD` | netrc file / credential command |
 | `--video-password PASSWORD` | Video-specific password |
-| `--ap-mso MSO` | Adobe Pass multiple-system operator (TV provider) identifier |
-| `--ap-username USERNAME` | Multiple-system operator account login |
-| `--ap-password PASSWORD` | Multiple-system operator account password |
-| `--ap-list-mso` | List all supported multiple-system operators |
-| `--client-certificate CERTFILE` | Path to client certificate file in PEM format |
-| `--client-certificate-key KEYFILE` | Path to private key file |
-| `--client-certificate-password PASSWORD` | Password for client certificate private key |
+| `--ap-mso`, `--ap-username`, `--ap-password`, `--ap-list-mso` | Adobe Pass (TV provider) options |
+| `--client-certificate`, `--client-certificate-key`, `--client-certificate-password` | Client certificate auth |
 
----
-
-## 🔊 Verbosity & Simulation {#verbosity--simulation}
+## Verbosity and simulation
 
 | Flag | Description |
 |------|-------------|
-| `-q, --quiet` | Activate quiet mode |
-| `--no-quiet` | Deactivate quiet mode (Default) |
+| `-q, --quiet` / `--no-quiet` | Quiet mode |
 | `--no-warnings` | Ignore warnings |
-| `-s, --simulate` | Do not download, do not write to disk |
-| `--no-simulate` | Download even if printing/listing (default) |
-| `--ignore-no-formats-error` | Ignore "No video formats" error |
-| `--no-ignore-no-formats-error` | Throw error when no formats found (default) |
-| `--skip-download` | Do not download but write all related files (Alias: --no-download) |
-| `-O, --print [WHEN:]TEMPLATE` | Print field name or output template to screen |
-| `-j, --dump-json` | Quiet, print JSON information for each video |
-| `-J, --dump-single-json` | Quiet, print JSON for each URL or infojson |
-| `--newline` | Output progress bar as new lines |
-| `--no-progress` | Do not print progress bar |
-| `--progress` | Show progress bar, even if in quiet mode |
-| `--console-title` | Display progress in console titlebar |
-| `--progress-template [TYPES:]TEMPLATE` | Template for progress outputs |
-| `--progress-delta SECONDS` | Time between progress output (default: 0) |
-| `-v, --verbose` | Print various debugging information |
-| `--dump-pages` | Print downloaded pages encoded using base64 |
-| `--write-pages` | Write downloaded pages to files |
-| `--print-traffic` | Display sent and read HTTP traffic |
+| `-s, --simulate` | Do not download or write |
+| `--skip-download` | Do not download, but write related files |
+| `-O, --print [WHEN:]TEMPLATE` | Print fields or template output |
+| `-j, --dump-json` / `-J, --dump-single-json` | Print JSON info (per video / per URL) |
+| `--newline` | Print progress on new lines |
+| `--no-progress` / `--progress` | Hide / show the progress bar |
+| `--console-title` | Progress in the console titlebar |
+| `--progress-template TEMPLATE` | Custom progress output |
+| `--progress-delta SECONDS` | Time between progress outputs |
+| `-v, --verbose` | Debug information |
+| `--dump-pages` / `--write-pages` | Dump downloaded pages (base64 / files) |
+| `--print-traffic` | Show HTTP traffic |
 
----
-
-## 🛠️ Workarounds {#workarounds}
+## Workarounds
 
 | Flag | Description |
 |------|-------------|
-| `--encoding ENCODING` | Force the specified encoding (experimental) |
-| `--legacy-server-connect` | Allow HTTPS connection to servers without RFC 5746 support |
-| `--no-check-certificates` | Suppress HTTPS certificate validation |
-| `--prefer-insecure` | Use unencrypted connection |
-| `--add-headers FIELD:VALUE` | Specify custom HTTP header |
-| `--bidi-workaround` | Work around terminals lacking bidirectional text support |
-| `--sleep-requests SECONDS` | Seconds to sleep between requests during extraction |
-| `--sleep-interval SECONDS` | Seconds to sleep before each download (Alias: --min-sleep-interval) |
-| `--max-sleep-interval SECONDS` | Maximum seconds to sleep. Use with --min-sleep-interval |
-| `--sleep-subtitles SECONDS` | Seconds to sleep before each subtitle download |
+| `--encoding ENCODING` | Force an encoding (experimental) |
+| `--legacy-server-connect` | Allow HTTPS without RFC 5746 |
+| `--no-check-certificates` | Skip certificate validation |
+| `--prefer-insecure` | Prefer unencrypted connections |
+| `--add-headers FIELD:VALUE` | Custom HTTP headers |
+| `--bidi-workaround` | Terminals lacking bidi support |
+| `--sleep-requests`, `--sleep-interval`, `--max-sleep-interval`, `--sleep-subtitles` | Throttling sleeps |
 
----
-
-## 📺 Extractor Options {#extractor-options}
+## Extractor options
 
 | Flag | Description |
 |------|-------------|
-| `--extractor-retries RETRIES` | Retries for known extractor errors (default: 3) |
-| `--allow-dynamic-mpd` | Process dynamic DASH manifests (default) |
-| `--ignore-dynamic-mpd` | Do not process dynamic DASH manifests |
-| `--hls-split-discontinuity` | Split HLS playlists at discontinuities (ad breaks) |
-| `--no-hls-split-discontinuity` | Do not split HLS playlists (default) |
-| `--extractor-args IE_KEY:ARGS` | Pass arguments to specific extractor |
+| `--extractor-retries N` | Retries for extractor errors (default 3) |
+| `--allow-dynamic-mpd` / `--ignore-dynamic-mpd` | Dynamic DASH manifests |
+| `--hls-split-discontinuity` | Split HLS at discontinuities |
+| `--extractor-args IE_KEY:ARGS` | Arguments for a specific extractor |
 
----
-
-## 🎁 SponsorBlock Options {#sponsorblock-options}
+## SponsorBlock options
 
 | Flag | Description |
 |------|-------------|
-| `--sponsorblock-mark CATS` | Create chapters for SponsorBlock categories (sponsor, intro, outro, selfpromo, preview, filler, interaction, music_offtopic, hook, poi_highlight, chapter, all, default). Separate by commas |
-| `--sponsorblock-remove CATS` | Remove SponsorBlock categories from video file |
-| `--sponsorblock-chapter-title TEMPLATE` | Template for SponsorBlock chapter titles. Fields: start_time, end_time, category, categories, name, category_names |
-| `--no-sponsorblock` | Disable both mark and remove |
-| `--sponsorblock-api URL` | SponsorBlock API location (default: https://sponsor.ajay.app) |
+| `--sponsorblock-mark CATS` | Create chapters for SponsorBlock categories |
+| `--sponsorblock-remove CATS` | Remove SponsorBlock segments |
+| `--sponsorblock-chapter-title TEMPLATE` | Chapter title template |
+| `--no-sponsorblock` | Disable mark and remove |
+| `--sponsorblock-api URL` | SponsorBlock API location |
 
----
+## Output templates
 
-## 📚 Output Template
+`-o` templates define output filenames. Common fields:
 
-The `-o` or `--output` option uses templates to define output filenames. Available fields:
-
-### Video Fields
-- `%(title)s` - Video title
-- `%(uploader)s` - Channel name
-- `%(upload_date)s` - Upload date (YYYYMMDD)
-- `%(id)s` - Video ID
-- `%(duration)s` - Duration in seconds
-- `%(ext)s` - File extension
-- `%(format_id)s` - Format ID
-- `%(resolution)s` - Resolution (e.g., 1080p)
-- `%(fps)s` - Frames per second
-- `%(filesize)s` - File size in bytes
-- `%(timestamp)s` - Video timestamp
-
-### Example Output Templates
+`%(title)s`, `%(uploader)s`, `%(upload_date)s`, `%(id)s`, `%(duration)s`,
+`%(ext)s`, `%(format_id)s`, `%(resolution)s`, `%(fps)s`, `%(filesize)s`,
+`%(timestamp)s`.
 
 ```bash
-# Default template
+# By uploader and title
 -o "%(uploader)s/%(title)s.%(ext)s"
 
-# With date and ID
--o "%(upload_date)s/%(id)s - %(title)s.%(ext)s"
-
-# For MP3 conversion
--o "%(uploader)s/%(title)s.%(audio_ext)s"
-
-# Playlist with counter
+# Playlist with index
 -o "%(playlist)s/%(playlist_index)s - %(title)s.%(ext)s"
 
-# Restricted filenames (ASCII only)
--o "%(uploader)s/%(title)s.%(ext)s" --restrict-filenames
+# Date and ID
+-o "%(upload_date)s/%(id)s - %(title)s.%(ext)s"
 ```
 
----
-
-## 🎯 Preset Aliases
-
-yt-dlp provides preset aliases for convenience:
+## Preset aliases
 
 | Alias | Description |
 |-------|-------------|
-| `-t mp3` | Download as MP3 (best quality) |
-| `-t aac` | Download as AAC audio |
-| `-t mp4` | Download as MP4 with best video quality |
-| `-t mkv` | Download as MKV container |
-| `-t sleep` | Add sleep intervals between downloads |
+| `-t mp3` | Download as MP3, best quality |
+| `-t aac` | Download as AAC |
+| `-t mp4` | MP4, best video quality |
+| `-t mkv` | MKV container |
+| `-t sleep` | Sleep intervals between downloads |
 
-### Example: MP3 Preset
+## Quick reference
+
 ```bash
-yt-dlp -t mp3 -o "%(title)s.%(ext)s" URL
-# Equivalent to:
-yt-dlp -f 'ba[acodec^=mp3]/ba/b' -x --audio-format mp3 -o "%(title)s.%(ext)s" URL
-```
-
----
-
-## 💡 Quick Reference for Web UI
-
-### For Single Video Download (Best Quality)
-```bash
+# Single video, best quality
 yt-dlp -f best -o "downloads/%(title)s.%(ext)s" URL
-```
 
-### For Playlist Download
-```bash
+# Playlist
 yt-dlp --yes-playlist -f best -o "downloads/%(playlist)s/%(title)s.%(ext)s" URL
+
+# Merge best video + audio into mp4
+yt-dlp -f "bestvideo+bestaudio/best" --merge-output-format mp4 URL
+
+# MP3 at 320 kbps
+yt-dlp -x --audio-format mp3 --audio-quality 0 URL
 ```
 
-### For MP3 Conversion
-```bash
-yt-dlp -x --audio-format mp3 --audio-quality 5 -o "downloads/%(title)s.%(ext)s" URL
-```
-
-### For High Quality MP3 (320kbps)
-```bash
-yt-dlp -x --audio-format mp3 --audio-quality 0 -o "downloads/%(title)s.%(ext)s" URL
-```
-
-### For Video + Audio (Merge)
-```bash
-yt-dlp -f "bestvideo+bestaudio/best" --merge-output-format mp4 -o "downloads/%(title)s.%(ext)s" URL
-```
-
----
-
-## 🔧 Environment Variables
-
-yt-dlp also respects these environment variables:
+## Environment variables
 
 | Variable | Description |
 |----------|-------------|
-| `YTDLP_VERBOSE` | Set to "1" for verbose output |
-| `YTDLP_QUIET` | Set to "1" for quiet mode |
+| `YTDLP_VERBOSE` | `1` for verbose output |
+| `YTDLP_QUIET` | `1` for quiet mode |
 | `YTDLP_NO_CACHE_DIR` | Disable caching |
 
----
+## Additional resources
 
-## 📖 Additional Resources
-
-- [Official yt-dlp GitHub](https://github.com/yt-dlp/yt-dlp)
-- [Supported Sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)
+- [Official yt-dlp repository](https://github.com/yt-dlp/yt-dlp)
+- [Supported sites](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md)
 - [Changelog](https://github.com/yt-dlp/yt-dlp/blob/master/Changelog.md)
-- [Contributing Guide](https://github.com/yt-dlp/yt-dlp/blob/master/CONTRIBUTING.md)
-
----
-
-**Last Updated**: 2024  
-**Document Version**: 1.0
