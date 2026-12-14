@@ -78,7 +78,11 @@ const config: Config = {
     },
     prism: {
       theme: prismThemes.github,
-      darkTheme: prismThemes.github,
+      darkTheme: prismThemes.oneDark,
+    },
+    colorMode: {
+      defaultMode: 'light',
+      respectPrefersColorScheme: true,
     },
     // Local (offline) search - no external service, works on the static site.
     // Provided by the @easyops-cn/docusaurus-search-local plugin (see below).

@@ -67,10 +67,9 @@ export default function Home() {
       description="Snag is a minimal, self-hosted web UI for yt-dlp: grab videos, playlists, channels and audio from your browser — plus an AI Summarize pipeline.">
       <main className={styles.page}>
         <section className={styles.hero}>
-          <div className={styles.heroScrim} />
           <div className={styles.heroInner}>
             <div className={styles.heroCopy}>
-              <div className={styles.badge}>Self-hosted · v1.3.0</div>
+              <div className={styles.badge}>Self-hosted · v1.4.0</div>
               <h1 className={styles.heroTitle}>
                 Grab videos, playlists &amp; audio <span className={styles.accent}>from your browser.</span>
               </h1>
@@ -80,12 +79,11 @@ export default function Home() {
                 Summarize tool that turns any video into a clean Markdown article.
               </p>
               <div className={styles.ctaRow}>
-                <Link className="button button--lg" style={{ background: '#3ddc84', color: '#07140c', fontWeight: 800, border: 'none' }} to="introduction">
+                <Link className="button button--primary button--lg" to="introduction">
                   Start the documentation
                 </Link>
                 <Link
-                  className="button button--lg"
-                  style={{ background: 'transparent', color: '#e8ecf1', border: '1px solid #2f3a45' }}
+                  className="button button--secondary button--lg"
                   href="https://github.com/drbiobit/snag">
                   View on GitHub
                 </Link>
@@ -99,7 +97,6 @@ export default function Home() {
             </div>
             <div className={styles.heroShot}>
               <div className={styles.frame}>
-                <div className={styles.shine} />
                 <div className={styles.frameBar}>
                   <span className={`${styles.dot} ${styles.r}`} />
                   <span className={`${styles.dot} ${styles.y}`} />
@@ -121,8 +118,8 @@ export default function Home() {
               downloads never leave your network.
             </p>
             <div className={styles.features}>
-              {features.map((f, i) => (
-                <div key={f.title} className={i < 2 ? `${styles.feature} ${styles.featureLarge}` : styles.feature}>
+              {features.map((f) => (
+                <div key={f.title} className={styles.feature}>
                   <div className={styles.featIcon}>{f.icon}</div>
                   <h3 className={styles.featTitle}>{f.title}</h3>
                   <p className={styles.featDesc}>{f.desc}</p>
