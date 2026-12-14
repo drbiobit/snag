@@ -715,6 +715,7 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
     # file's title, and the latest per-file progress (index -> percent).
     file_index = 0          # 1-based count of files that have started
     current_title = None    # title of the file currently downloading
+    first_title = None      # title of the first file (used for history)
     file_progress = {}      # file_index -> last seen percent
     try:
         # Start yt-dlp. stderr is merged into stdout so we see everything.
@@ -776,6 +777,8 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
                 m = INFO_TITLE_RE.match(line)
                 if m:
                     current_title = m.group(0)[len('[info] '):].strip()
+                    if first_title is None:
+                        first_title = current_title
 
             # Remember the file yt-dlp is writing so the UI can show the
             # exact result after completion. Intermediate files (e.g.
@@ -859,8 +862,10 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
                 p = os.path.join(DOWNLOADS_DIR, f)
                 if os.path.isfile(p):
                     total_size += os.path.getsize(p)
-            log_history(url, job.get('current_file') or '', status, files,
-                        total_size, job.get('started_at'))
+            # Prefer the first file's title: for bulk downloads current_file
+            # is the LAST started file, which mislabels the history entry.
+            log_history(url, first_title or job.get('current_file') or '',
+                        status, files, total_size, job.get('started_at'))
         except Exception:
             pass  # never let a history write break the job
 
