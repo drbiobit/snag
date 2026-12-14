@@ -137,9 +137,9 @@ function loadDefaults() {
 }
 
 /*
- * Ask the backend whether the current text is a valid YouTube URL.
- * Colours the input (green/red) and enables the Download button only
- * when the URL is valid.
+ * Ask the backend whether the current text is a usable download URL
+ * (YouTube or any site yt-dlp supports). Colours the input (green/red)
+ * and enables the Download button only when the URL is valid.
  */
 async function validateUrl() {
     const url = els.url.value.trim();
