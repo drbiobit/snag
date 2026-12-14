@@ -372,6 +372,27 @@ def check_credentials(username, password):
         return False
     return verify_password(password, entry['salt'], entry['hash'])
 
+# Simple in-memory rate limiting for auth attempts. The app runs as a single
+# process (gunicorn workers=1), so per-process state is sufficient.
+AUTH_MAX_ATTEMPTS = 10
+AUTH_WINDOW_SECONDS = 300
+_auth_attempts = {}   # key -> list of attempt timestamps
+_auth_lock = threading.Lock()
+
+def _auth_rate_limited(key):
+    """True if `key` made AUTH_MAX_ATTEMPTS attempts within the window."""
+    now = time.time()
+    with _auth_lock:
+        recent = [t for t in _auth_attempts.get(key, [])
+                  if now - t < AUTH_WINDOW_SECONDS]
+        _auth_attempts[key] = recent
+        return len(recent) >= AUTH_MAX_ATTEMPTS
+
+def _auth_record(key):
+    """Record one auth attempt for `key`."""
+    with _auth_lock:
+        _auth_attempts.setdefault(key, []).append(time.time())
+
 def login_required(f):
     """Decorator: require a valid session. 401 for APIs, redirect for pages.
 
@@ -721,7 +742,8 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
     few lines of yt-dlp output are kept in job['error'] so the UI can show
     the real reason the download failed.
     """
-    job = jobs[job_id]
+    with jobs_lock:
+        job = jobs[job_id]
     # Keep a short rolling tail of yt-dlp output to surface on failure.
     tail = []
     # Output files this job has written (paths relative to DOWNLOADS_DIR).
@@ -745,7 +767,8 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
         # Expose the process so /api/cancel can terminate it directly (the
         # flag check below only runs when a new output line arrives, which a
         # stalled yt-dlp never produces).
-        job['proc'] = proc
+        with jobs_lock:
+            job['proc'] = proc
         with jobs_lock:
             already_cancelled = jobs.get(job_id, {}).get('cancelled')
         if already_cancelled:
@@ -755,7 +778,8 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
-            job['status'], job['message'] = 'cancelled', 'Cancelled by user'
+            with jobs_lock:
+                job['status'], job['message'] = 'cancelled', 'Cancelled by user'
             return
 
         # Read output line by line (live, as the download happens).
@@ -771,7 +795,8 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
                     except subprocess.TimeoutExpired:
                         proc.kill()
                         proc.wait()
-                    job['status'], job['message'] = 'cancelled', 'Cancelled by user'
+                    with jobs_lock:
+                        job['status'], job['message'] = 'cancelled', 'Cancelled by user'
                     return
 
             line = line.rstrip('\n')
@@ -810,26 +835,30 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
                 files[:] = [f for f in files
                             if re.sub(r'\.f\d+$', '', os.path.splitext(os.path.basename(f))[0]) != base]
                 files.append(rel)
-                job['files'] = list(files)
+                with jobs_lock:
+                    job['files'] = list(files)
 
             # Update progress if this line carries progress info.
             progress = parse_progress(line)
             if progress is not None:
-                job['progress'] = progress
                 # Remember this file's latest percent for the bulk list.
                 if file_index > 0:
                     file_progress[file_index] = progress
-                job['message'] = f"Downloading... {progress:.0f}%"
+                with jobs_lock:
+                    job['progress'] = progress
+                    job['message'] = f"Downloading... {progress:.0f}%"
             elif line.strip():
                 # Otherwise show the most recent yt-dlp message (truncated).
-                job['message'] = line.strip()[-120:]
+                with jobs_lock:
+                    job['message'] = line.strip()[-120:]
 
             # Publish bulk progress so the UI can show "file 1, file 2, ...".
             if file_index > 0:
-                job['file_index'] = file_index
-                if current_title:
-                    job['current_file'] = current_title
-                job['file_progress'] = dict(file_progress)
+                with jobs_lock:
+                    job['file_index'] = file_index
+                    if current_title:
+                        job['current_file'] = current_title
+                    job['file_progress'] = dict(file_progress)
 
         # yt-dlp finished. Decide success vs failure from its exit code.
         proc.wait()
@@ -839,34 +868,40 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
         with jobs_lock:
             cancelled = jobs.get(job_id, {}).get('cancelled')
         if cancelled:
-            job['status'], job['message'] = 'cancelled', 'Cancelled by user'
+            with jobs_lock:
+                job['status'], job['message'] = 'cancelled', 'Cancelled by user'
         elif proc.returncode == 0:
-            job['status'] = 'completed'
-            job['progress'] = 100
-            job['message'] = 'Download completed!'
+            with jobs_lock:
+                job['status'] = 'completed'
+                job['progress'] = 100
+                job['message'] = 'Download completed!'
         else:
-            job['status'] = 'error'
-            job['progress'] = job.get('progress', 0)
-            # Surface the real yt-dlp error (the meaningful lines are usually
-            # near the end: ERROR: ..., unable to download, etc.).
-            job['message'] = 'Download failed'
-            job['error'] = '\n'.join(tail[-10:])
+            with jobs_lock:
+                job['status'] = 'error'
+                job['progress'] = job.get('progress', 0)
+                # Surface the real yt-dlp error (the meaningful lines are usually
+                # near the end: ERROR: ..., unable to download, etc.).
+                job['message'] = 'Download failed'
+                job['error'] = '\n'.join(tail[-10:])
 
     except FileNotFoundError:
         # The yt-dlp executable isn't on PATH.
-        job['status'], job['message'] = 'error', 'yt-dlp not found. Install it first.'
-        job['error'] = 'The yt-dlp executable is not on your PATH.'
+        with jobs_lock:
+            job['status'], job['message'] = 'error', 'yt-dlp not found. Install it first.'
+            job['error'] = 'The yt-dlp executable is not on your PATH.'
     except Exception as e:
         # Any other unexpected failure.
-        job['status'], job['message'] = 'error', str(e)
-        job['error'] = str(e)
+        with jobs_lock:
+            job['status'], job['message'] = 'error', str(e)
+            job['error'] = str(e)
     finally:
         # Mark the job finished but keep it in the table for FINISHED_JOB_TTL
         # seconds so a late or re-attached poll can still read its final
         # status (a refresh or page change right at completion would otherwise
         # race the cleanup and see "Job not found"). prune_finished_jobs()
         # drops it once the window has passed.
-        job['finished_at'] = time.time()
+        with jobs_lock:
+            job['finished_at'] = time.time()
         # Record this job in the persistent download history.
         try:
             status = job.get('status', 'error')
@@ -945,15 +980,20 @@ def api_setup():
     """First-run: create the initial account. Only works when no users exist."""
     if auth_enabled():
         return jsonify(success=False, error='account already exists'), 400
+    key = request.remote_addr or 'unknown'
+    if _auth_rate_limited(key):
+        return jsonify(success=False,
+                       error='Too many attempts. Try again in a few minutes.'), 429
     d = request.get_json(silent=True) or {}
     username = (d.get('username') or '').strip()
     password = d.get('password') or ''
     if not username or not password:
         return jsonify(success=False, error='username and password required'), 400
-    if len(password) < 4:
-        return jsonify(success=False, error='password must be at least 4 characters'), 400
+    if len(password) < 8:
+        return jsonify(success=False, error='password must be at least 8 characters'), 400
     salt, h = hash_password(password)
     add_user(username, salt, h)
+    _auth_record(key)
     session['authed'] = True
     session['user'] = username
     session.permanent = True
@@ -963,12 +1003,17 @@ def api_setup():
 @app.route('/api/login', methods=['POST'])
 def api_login():
     """Verify credentials and start a session."""
+    key = request.remote_addr or 'unknown'
+    if _auth_rate_limited(key):
+        return jsonify(success=False,
+                       error='Too many attempts. Try again in a few minutes.'), 429
     d = request.get_json(silent=True) or {}
     username = (d.get('username') or '').strip()
     password = d.get('password') or ''
     if not username or not password:
         return jsonify(success=False, error='username and password required'), 400
     if not check_credentials(username, password):
+        _auth_record(key)
         return jsonify(success=False, error='invalid credentials'), 401
     session['authed'] = True
     session['user'] = username

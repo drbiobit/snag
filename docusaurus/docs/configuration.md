@@ -49,9 +49,10 @@ separate auth system. Which model is active is decided at runtime:
 ### First-visit setup
 
 On a fresh install with no env credentials, the first visitor sees a
-create-account form (username + password, minimum 4 characters). The password
+create-account form (username + password, minimum 8 characters). The password
 is hashed with **PBKDF2-SHA256 (200,000 iterations, per-user salt)** and
-stored in the database; every later visit requires sign-in.
+stored in the database; every later visit requires sign-in. Auth attempts are
+rate-limited per IP (10 per 5 minutes).
 
 ### Env-based auth
 

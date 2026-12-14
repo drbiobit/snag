@@ -52,6 +52,9 @@ auditing it):
   `innerHTML`.
 - **`/health`** is intentionally unauthenticated so container healthchecks
   work; it exposes no data.
+- **Auth attempts are rate-limited** per IP (10 per 5 minutes on `/api/login`
+  and `/api/setup`), and the first account requires a password of at least
+  8 characters.
 - Snag is designed to be **self-hosted behind your own authentication or a
   reverse proxy**. If you expose it to the internet, put it behind TLS and
   consider additional access controls.

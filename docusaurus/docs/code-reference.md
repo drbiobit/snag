@@ -253,8 +253,9 @@ known status messages, so it fires only on the actual title.
 **Auth**
 - `GET /api/auth-status` — setup or sign-in for the login page.
 - `POST /api/setup` — first-run account creation; only while no users exist;
-  minimum 4-character password.
-- `POST /api/login` — verify credentials, start a session.
+  minimum 8-character password.
+- `POST /api/login` — verify credentials, start a session. Auth attempts are
+  rate-limited per IP (10 per 5 minutes → `429`).
 - `POST /api/logout` — clear the session.
 
 **Pages** (all `@login_required`)
