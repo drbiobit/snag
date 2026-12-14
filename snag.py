@@ -715,6 +715,21 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
                        cookies, thumbnails),
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         )
+        # Expose the process so /api/cancel can terminate it directly (the
+        # flag check below only runs when a new output line arrives, which a
+        # stalled yt-dlp never produces).
+        job['proc'] = proc
+        with jobs_lock:
+            already_cancelled = jobs.get(job_id, {}).get('cancelled')
+        if already_cancelled:
+            proc.terminate()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+            job['status'], job['message'] = 'cancelled', 'Cancelled by user'
+            return
 
         # Read output line by line (live, as the download happens).
         for line in proc.stdout:
@@ -789,7 +804,14 @@ def run_job(job_id, url, d, audio_only, audio_format, audio_quality,
 
         # yt-dlp finished. Decide success vs failure from its exit code.
         proc.wait()
-        if proc.returncode == 0:
+        # A cancel that landed after the last output line (or came from the
+        # cancel route directly) must win over the exit code: a terminated
+        # process exits non-zero, which would otherwise be recorded as an error.
+        with jobs_lock:
+            cancelled = jobs.get(job_id, {}).get('cancelled')
+        if cancelled:
+            job['status'], job['message'] = 'cancelled', 'Cancelled by user'
+        elif proc.returncode == 0:
             job['status'] = 'completed'
             job['progress'] = 100
             job['message'] = 'Download completed!'
@@ -1496,12 +1518,26 @@ def status(job_id):
 @app.route('/api/cancel/<job_id>', methods=['POST'])
 @login_required
 def cancel(job_id):
-    """Flag a running job so its worker thread stops yt-dlp."""
+    """Flag a running job and stop its yt-dlp process immediately.
+
+    The worker thread only notices the flag when a new output line arrives,
+    so a stalled process (network hang, frozen ffmpeg) would otherwise ignore
+    the cancel indefinitely. Terminating here unblocks it right away; the
+    worker's post-loop check records the final 'cancelled' status.
+    """
     with jobs_lock:
         job = jobs.get(job_id)
         if not job:
             return jsonify(success=False, error='Job not found'), 404
         job['cancelled'] = True
+        proc = job.get('proc')
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
     return jsonify(success=True, job_id=job_id)
 
 
