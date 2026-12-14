@@ -7,7 +7,7 @@ import type {Config} from '@docusaurus/types';
 const config: Config = {
   title: 'Snag Docs',
   tagline:
-    'Self-hosted web UI for yt-dlp — grab videos, playlists, channels & audio from your browser.',
+    'Self-hosted web UI for yt-dlp — videos, playlists & audio from any supported site, with live progress.',
   favicon: 'img/favicon.svg',
 
   // The URL of your Docusaurus site without trailing slash.

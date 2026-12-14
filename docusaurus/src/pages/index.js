@@ -64,7 +64,7 @@ export default function Home() {
   return (
     <Layout
       title="Snag — self-hosted web UI for yt-dlp"
-      description="Snag is a minimal, self-hosted web UI for yt-dlp: grab videos, playlists, channels and audio from your browser — plus an AI Summarize pipeline.">
+      description="Snag is a minimal, self-hosted web UI for yt-dlp: download videos, playlists and audio from any supported site — plus an AI Summarize pipeline.">
       <main className={styles.page}>
         <section className={styles.hero}>
           <div className={styles.heroInner}>
