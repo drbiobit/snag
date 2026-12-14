@@ -136,6 +136,11 @@ def set_security_headers(response):
     response.headers['X-Frame-Options'] = 'DENY'
     response.headers['Referrer-Policy'] = 'no-referrer'
     response.headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()'
+    # Mark the session cookie Secure whenever the request arrived over HTTPS,
+    # so it can't leak over plain HTTP. Flask saves the session after
+    # after_request handlers run, so adjusting the config here takes effect
+    # for this response.
+    app.config['SESSION_COOKIE_SECURE'] = request.is_secure
     response.headers['Content-Security-Policy'] = (
         "default-src 'self'; "
         "script-src 'self'; "
