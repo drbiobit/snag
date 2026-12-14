@@ -8,7 +8,10 @@ title: Changelog
 Every release of Snag, newest first. Version numbers follow
 [semantic versioning](https://semver.org/).
 
-## Unreleased
+## v1.4.0 — Multi-site support and robustness fixes (2026-12-15)
+
+Snag now accepts any http(s) URL, so every site yt-dlp supports works for
+downloading, and six robustness fixes harden the app under real use.
 
 - **Changed** — Snag now accepts **any http(s) URL**, not just YouTube:
   every site yt-dlp supports (Vimeo, X/Twitter, TikTok, podcasts, direct
