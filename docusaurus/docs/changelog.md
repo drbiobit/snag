@@ -8,6 +8,22 @@ title: Changelog
 Every release of Snag, newest first. Version numbers follow
 [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+- **Changed** — Snag now accepts **any http(s) URL**, not just YouTube:
+  every site yt-dlp supports (Vimeo, X/Twitter, TikTok, podcasts, direct
+  media files, …) works for downloading. YouTube keeps its extras (bulk
+  detection, AI summarize).
+- **Fixed** — cancel now terminates the yt-dlp process immediately, so a
+  stalled download can no longer ignore the Cancel button.
+- **Fixed** — the downloads list no longer 500s when a file is deleted
+  mid-scan.
+- **Fixed** — the session cookie is marked `Secure` when served over HTTPS.
+- **Fixed** — SQLite runs in WAL mode with a longer busy timeout, avoiding
+  `database is locked` errors under concurrent threads.
+- **Fixed** — history entries for bulk downloads show the first file's title
+  instead of the last-started one.
+
 ## v1.3.0 — Security hardening, template/mp3 fixes, robustness (2026-11-23)
 
 A security and correctness pass over the whole app: every response now ships

@@ -141,7 +141,7 @@ examples.
 
 | Method | Path | Purpose |
 |--------|------|---------|
-| `POST` | `/api/validate` | Check whether a string is a valid YouTube URL. Body: `{url}`. Returns `{valid, bulk}`. |
+| `POST` | `/api/validate` | Check whether a string is a usable download URL (any http(s) link). Body: `{url}`. Returns `{valid, bulk, youtube}`. |
 | `POST` | `/api/download` | Start a download. Validates the URL and all options, enforces the concurrency limit, registers a job, and returns `{job_id}`. |
 | `GET` | `/api/status/<job_id>` | Poll a job's progress. Returns `{job: {progress, message, status, files, …}}`. |
 | `POST` | `/api/cancel/<job_id>` | Flag a running job so its worker thread stops `yt-dlp`. |

@@ -42,8 +42,8 @@ Browser (frontend/)                snag.py (Flask)                yt-dlp (CLI)
 Understanding this one flow makes the rest of the code obvious:
 
 1. **You paste a URL** on the main page. As you type, `app.js` calls
-   `POST /api/validate` to check it looks like a YouTube link and colours the
-   input green or red.
+   `POST /api/validate` to check it's a usable link (any http(s) URL —
+   YouTube or any site yt-dlp supports) and colours the input green or red.
 2. **You hit Download.** `app.js` collects every form field into a JSON body
    and calls `POST /api/download`.
 3. **The backend validates** the URL and the user-supplied values (clip
@@ -216,7 +216,9 @@ These are lookup tables that translate the UI's friendly choices into actual
 A short cluster of pure functions that keep untrusted input out of the
 `yt-dlp` command line:
 
-- **`is_valid_url`** — does the string match `YT_RE`?
+- **`is_valid_url`** — is it an http(s) URL (any site yt-dlp supports, with
+  markup-smuggling characters rejected)? `YT_RE` / `is_youtube_url` remain
+  for YouTube-specific UI hints (bulk detection).
 - **`is_valid_time`** — is it empty or a valid clip timestamp?
 - **`is_valid_playlist_items`** — empty or a valid `1,3,5-10` picker?
 - **`is_valid_cookies`** — empty or a recognised browser name?

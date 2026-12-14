@@ -21,6 +21,9 @@
   server. Runs on a VPS, a home server, or your laptop.
 - **Bulk-friendly.** Single videos, whole playlists, channels, or user
   profiles in one go — resumable, cancelable, up to 2 concurrent.
+- **More than YouTube.** Any http(s) link works — everything yt-dlp
+  supports (Vimeo, X/Twitter, TikTok, podcasts, direct media files, …).
+  YouTube keeps the extra conveniences (bulk detection, AI summarize).
 - **AI Summarize.** Point it at a video, playlist, or channel and get a clean
   Markdown article written by any OpenAI-compatible endpoint you configure.
   No data leaves your box except the transcript you send to your own API.
@@ -252,7 +255,7 @@ downloads/                  # Output files
 | `/api/login` | POST | `{username, password}` → start session |
 | `/api/logout` | POST | end the current session |
 | `/api/auth/clear` | POST | delete all stored credentials (resets to first-run) |
-| `/api/validate` | POST | `{url}` → validate YouTube URL + detect bulk |
+| `/api/validate` | POST | `{url}` → validate URL (any http(s) link) + detect YouTube bulk |
 | `/api/preview` | POST / GET | `{url}` (or `?url=`) → title, item count, resolutions & codecs |
 | `/api/download` | POST | start a download → `{job_id}` |
 | `/api/status/<job_id>` | GET | job progress/status |
