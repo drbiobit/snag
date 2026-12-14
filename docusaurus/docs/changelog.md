@@ -10,6 +10,9 @@ Every release of Snag, newest first. Version numbers follow
 
 ## Unreleased
 
+- **Added** — job queue: when `MAX_CONCURRENT` is reached, new downloads are
+  queued (up to 8) and started automatically as slots free up, instead of
+  being rejected with `429`.
 - **Added** — auth rate limiting: `/api/login` and `/api/setup` allow 10
   attempts per IP per 5 minutes (`429` beyond that).
 - **Changed** — first-run password minimum raised from 4 to 8 characters.

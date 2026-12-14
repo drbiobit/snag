@@ -104,7 +104,9 @@ Everything is explicit — no framework does this for us:
 - **`app`** — the Flask instance; `static_folder` is `frontend/`, served
   under `/static`.
 - **`MAX_CONCURRENT = 2`** — at most two *active* downloads at once. Finished
-  jobs do not count against the limit; exceeding it returns `429`.
+  jobs do not count against the limit. When the limit is reached, new jobs are
+  **queued** (status `queued`, capped at `MAX_QUEUE = 8`) and a dispatcher
+  thread starts them as slots free up; only a full queue returns `429`.
 - **`jobs`** — the in-memory `job_id → info` dict and the *only* server-side
   state. Not persisted by design: a download is either on disk or lost.
 - **`jobs_lock`** — a `threading.Lock` guarding `jobs`; download threads and

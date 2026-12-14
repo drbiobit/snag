@@ -103,6 +103,13 @@ app = Flask(__name__, static_folder=os.path.join(BASE, 'frontend'), static_url_p
 # How many downloads may run at the same time.
 MAX_CONCURRENT = 2
 
+# Downloads waiting for a free slot when MAX_CONCURRENT is reached. Instead
+# of rejecting with 429, the job is queued and started by the dispatcher
+# thread below as soon as a slot frees up. Capped so a flood of requests
+# can't grow memory without bound.
+MAX_QUEUE = 8
+job_queue = []  # (job_id, run_job args) in FIFO order
+
 # In-memory table of running downloads: job_id -> job info dict.
 # (Lost on restart - that's fine, downloads live on disk.)
 jobs = {}
@@ -953,6 +960,35 @@ def _job_reaper():
 threading.Thread(target=_job_reaper, daemon=True, name='snag-job-reaper').start()
 
 
+def _queue_dispatcher():
+    """Start queued jobs as running slots free up (checked every second).
+
+    Queued jobs carry status 'queued'; the dispatcher flips them to 'running'
+    and spawns run_job in its own thread. Cancelled or vanished jobs are
+    skipped so a cancelled request never starts downloading.
+    """
+    while True:
+        time.sleep(1)
+        try:
+            with jobs_lock:
+                active = sum(1 for j in jobs.values() if j.get('status') == 'running')
+                if active >= MAX_CONCURRENT or not job_queue:
+                    continue
+                job_id, args = job_queue.pop(0)
+                job = jobs.get(job_id)
+                if job is None or job.get('cancelled') or job.get('finished_at'):
+                    continue
+                job['status'] = 'running'
+                job['message'] = 'Starting download...'
+            threading.Thread(target=run_job, args=args, daemon=True,
+                             name=f'snag-job-{job_id[:8]}').start()
+        except Exception:
+            pass  # never let the dispatcher kill the process
+
+
+threading.Thread(target=_queue_dispatcher, daemon=True, name='snag-job-queue').start()
+
+
 # ---------------------------------------------------------------------------
 # Routes
 # ---------------------------------------------------------------------------
@@ -1534,49 +1570,42 @@ def download():
     if not is_valid_cookies(d.get('cookies', '')):
         return jsonify(success=False, error='Invalid cookie browser (e.g. chrome, firefox, edge)'), 400
 
-    # Register the job (and check the limit) under the lock. Only count
-    # jobs that are still pending/running: finished jobs linger in the
-    # table for FINISHED_JOB_TTL so a late poll can still read them, but
-    # they must not block new downloads.
+    # Register the job under the lock and queue it. The dispatcher thread
+    # starts it immediately when a slot is free, or as soon as one frees up
+    # if MAX_CONCURRENT is already reached — so no request is ever rejected
+    # for being "too early" (only a full queue gets a 429).
+    args = (url, d,
+            audio_only,
+            str(d.get('audio_format', 'mp3') or 'mp3'),
+            audio_quality,
+            str(d.get('output_format', 'mp4') or 'mp4'),
+            str(d.get('output_template', '') or ''),
+            _as_bool(d.get('resume'), True),
+            fragments,
+            _as_bool(d.get('metadata')),
+            str(d.get('playlist_index', '') or ''),
+            _as_bool(d.get('subtitles')),
+            str(d.get('sub_langs', 'en') or 'en'),
+            _as_bool(d.get('sub_embed')),
+            str(d.get('trim_start', '') or ''),
+            str(d.get('trim_end', '') or ''),
+            str(d.get('playlist_items', '') or ''),
+            str(d.get('cookies', '') or ''),
+            _as_bool(d.get('thumbnails')))
     with jobs_lock:
-        active = sum(1 for j in jobs.values() if not j.get('finished_at'))
-        if active >= MAX_CONCURRENT:
-            return jsonify(success=False, error='Too many concurrent downloads'), 429
-
+        if len(job_queue) >= MAX_QUEUE:
+            return jsonify(success=False, error='Download queue is full, try again shortly'), 429
         job_id = uuid.uuid4().hex
         jobs[job_id] = {
             'id': job_id,
             'url': url,
-            'status': 'pending',
+            'status': 'queued',
             'progress': 0,
-            'message': 'Starting download...',
+            'message': 'Waiting for a free slot...',
             'started_at': datetime.now().isoformat(),
             'cancelled': False,
         }
-
-    # Do the actual downloading in a background thread so this request returns fast.
-    threading.Thread(
-        target=run_job,
-        args=(job_id, url, d,
-              audio_only,
-              str(d.get('audio_format', 'mp3') or 'mp3'),
-              audio_quality,
-              str(d.get('output_format', 'mp4') or 'mp4'),
-              str(d.get('output_template', '') or ''),
-              _as_bool(d.get('resume'), True),
-              fragments,
-              _as_bool(d.get('metadata')),
-              str(d.get('playlist_index', '') or ''),
-              _as_bool(d.get('subtitles')),
-              str(d.get('sub_langs', 'en') or 'en'),
-              _as_bool(d.get('sub_embed')),
-              str(d.get('trim_start', '') or ''),
-              str(d.get('trim_end', '') or ''),
-              str(d.get('playlist_items', '') or ''),
-              str(d.get('cookies', '') or ''),
-              _as_bool(d.get('thumbnails'))),
-        daemon=True,
-    ).start()
+        job_queue.append((job_id, (job_id,) + args))
 
     return jsonify(success=True, job_id=job_id)
 
@@ -1608,6 +1637,12 @@ def cancel(job_id):
             return jsonify(success=False, error='Job not found'), 404
         job['cancelled'] = True
         proc = job.get('proc')
+        if proc is None and job.get('status') == 'queued':
+            # Queued job: cancel it now so it never starts, and mark it
+            # finished so the reaper prunes it and the UI stops polling.
+            job['status'] = 'cancelled'
+            job['message'] = 'Cancelled by user'
+            job['finished_at'] = time.time()
     if proc is not None and proc.poll() is None:
         proc.terminate()
         try:
